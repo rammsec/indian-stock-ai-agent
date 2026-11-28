@@ -122,6 +122,25 @@ def _to_ist(dt: datetime) -> datetime:
 def _is_pid_running(pid: int) -> bool:
     if pid <= 0:
         return False
+    if os.name == "nt":
+        try:
+            import ctypes
+
+            process_query_limited_info = 0x1000
+            still_active = 259
+            kernel32 = ctypes.windll.kernel32  # type: ignore[attr-defined]
+            handle = kernel32.OpenProcess(process_query_limited_info, False, int(pid))
+            if not handle:
+                return False
+            try:
+                exit_code = ctypes.c_ulong()
+                if kernel32.GetExitCodeProcess(handle, ctypes.byref(exit_code)):
+                    return int(exit_code.value) == still_active
+                return True
+            finally:
+                kernel32.CloseHandle(handle)
+        except Exception:
+            return False
     try:
         os.kill(pid, 0)
     except ProcessLookupError:
@@ -147,6 +166,7 @@ class AutonomousLongOnlySessionController:
         max_stale_seconds: float = 180.0,
         min_free_disk_mb: float = 100.0,
         transition_time_ist: time = time(9, 30),
+        observation_only: bool = False,
     ) -> None:
         self.session_date: date = session_date
         self.provider: str = str(provider).strip().lower()
@@ -158,6 +178,7 @@ class AutonomousLongOnlySessionController:
         self.max_stale_seconds: float = float(max_stale_seconds)
         self.min_free_disk_mb: float = float(min_free_disk_mb)
         self.transition_time_ist: time = transition_time_ist
+        self.observation_only: bool = bool(observation_only)
 
         # Hard-coded standing permission: strictly ALLOW_LONG (never ALLOW_SHORT / ALLOW_BOTH)
         self.standing_permission: Final[PermissionType] = PermissionType.ALLOW_LONG
@@ -255,6 +276,7 @@ class AutonomousLongOnlySessionController:
         risk_engine: DeterministicRiskEngine,
         portfolio: IntradayPaperPortfolio,
         credentials_present: bool | None = None,
+        token_map_valid: bool = True,
         connectivity_ok: bool = True,
         clock_synced: bool = True,
         lock_file: Path | None = None,
@@ -297,6 +319,7 @@ class AutonomousLongOnlySessionController:
             "timezone_ist_valid": timezone_ist_valid,
             "nse_trading_day": nse_trading_day,
             "credentials_valid": credentials_valid,
+            "token_map_valid": bool(token_map_valid),
             "connectivity_ok": bool(connectivity_ok),
             "clock_synced": bool(clock_synced),
             "risk_engine_active": risk_engine_active,
@@ -432,6 +455,22 @@ class AutonomousLongOnlySessionController:
                 reasons=("ALREADY_IN_AUTONOMOUS_ALLOW_LONG",),
             )
 
+        if self.observation_only:
+            decision = TransitionDecision(
+                transitioned=False,
+                from_stage=self.stage.value,
+                to_stage=self.stage.value,
+                timestamp_ist=now_ist,
+                instruction_id=None,
+                reasons=("OBSERVATION_ONLY_MODE:NO_NEW_ENTRIES_HELD_THROUGHOUT",),
+            )
+            if not any(
+                "OBSERVATION_ONLY_MODE:NO_NEW_ENTRIES_HELD_THROUGHOUT" in d.reasons
+                for d in self.transition_audit_log
+            ):
+                self.transition_audit_log.append(decision)
+            return decision
+
         failure_reasons: list[str] = []
 
         # 1. Preflight passed
@@ -451,6 +490,13 @@ class AutonomousLongOnlySessionController:
             failure_reasons.append(
                 f"PRECONDITION_3_FAILED:INSUFFICIENT_OBSERVATION_BARS:{self.completed_1m_bars}<{self.min_observation_bars}"
             )
+        if (
+            self.last_tick_ts_ist is not None
+            and (now_ist - self.last_tick_ts_ist).total_seconds() > self.max_stale_seconds
+        ):
+            self.interrupted = True
+            if "STALE_FEED_INTERRUPTION" not in self.critical_errors:
+                self.critical_errors.append("STALE_FEED_INTERRUPTION")
         if self.interrupted:
             failure_reasons.append("PRECONDITION_3_FAILED:FEED_INTERRUPTED_OR_STALE")
 
@@ -667,6 +713,7 @@ class AutonomousLongOnlySessionController:
             "provider": self.provider,
             "stage": self.stage.value,
             "standing_permission": self.standing_permission.value,
+            "observation_only": self.observation_only,
             "interrupted": self.interrupted,
             "ticks_observed": self.ticks_observed,
             "completed_1m_bars": self.completed_1m_bars,

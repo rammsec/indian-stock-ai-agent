@@ -68,6 +68,9 @@ param(
     [string]$AedtTriggerLocalTime = "14:20",
 
     [Parameter()]
+    [switch]$ObservationOnly,
+
+    [Parameter()]
     [switch]$Unregister
 )
 
@@ -94,10 +97,16 @@ if ([string]::IsNullOrWhiteSpace($TokenMapPath)) {
     $TokenMapPath = Join-Path $RepoRoot "config\token_map.json"
 }
 
-$symbolsArg = ($Symbols | ForEach-Object { $_.Trim().ToUpper() }) -join ","
+$normalizedSymbols = @(
+    $Symbols |
+    ForEach-Object { $_ -split '[,\s]+' } |
+    Where-Object { -not [string]::IsNullOrWhiteSpace($_) } |
+    ForEach-Object { $_.Trim().ToUpper() }
+)
+$symbolsArg = $normalizedSymbols -join ","
 
 # Build PowerShell command arguments (zero secrets in arguments)
-$psArgs = @(
+$psArgList = @(
     "-NoProfile",
     "-NonInteractive",
     "-ExecutionPolicy", "Bypass",
@@ -111,7 +120,11 @@ $psArgs = @(
     "-SoakRoot", "`"$SoakRoot`"",
     "-PythonExe", "`"$PythonExe`"",
     "-RequirePreOpenWindow"
-) -join " "
+)
+if ($ObservationOnly) {
+    $psArgList += "-ObservationOnly"
+}
+$psArgs = $psArgList -join " "
 
 $action = New-ScheduledTaskAction `
     -Execute "powershell.exe" `

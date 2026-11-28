@@ -63,6 +63,9 @@ param(
     [switch]$RequirePreOpenWindow,
 
     [Parameter()]
+    [switch]$ObservationOnly,
+
+    [Parameter()]
     [switch]$DryRun,
 
     [Parameter()]
@@ -71,6 +74,14 @@ param(
 
 Set-StrictMode -Version Latest
 $ErrorActionPreference = "Stop"
+
+# Normalize $Symbols so both PowerShell array syntax and comma-separated CLI strings (-Symbols RELIANCE,TCS,ITC) work identically
+$Symbols = @(
+    $Symbols |
+    ForEach-Object { $_ -split '[,\s]+' } |
+    Where-Object { -not [string]::IsNullOrWhiteSpace($_) } |
+    ForEach-Object { $_.Trim().ToUpper() }
+)
 
 # ---------------------------------------------------------------------------
 # 1. Reversible Sleep Prevention via Win32 SetThreadExecutionState
@@ -182,7 +193,7 @@ print(json.dumps({
     $istDate = [string]$calInfo.ist_date
     $script:CurrentLogFile = Join-Path $LogsDir ("soak_{0}.log" -f $istDate)
 
-    Write-SoakLog "BharatAlpha Forward Soak Wrapper started. IST=$($calInfo.ist_now) Date=$istDate Provider=$Provider Profile=$Profile"
+    Write-SoakLog "BharatAlpha Forward Soak Wrapper started. IST=$($calInfo.ist_now) Date=$istDate Provider=$Provider Profile=$Profile ObservationOnly=$ObservationOnly"
     if ($sleepAcquired) {
         Write-SoakLog "Reversible sleep guard enabled (SetThreadExecutionState ES_CONTINUOUS | ES_SYSTEM_REQUIRED)."
     }
@@ -242,7 +253,7 @@ print(json.dumps({
     Write-SoakLog "Stage A preflight PASSED."
 
     # -----------------------------------------------------------------------
-    # 5. Stage B-E: Dry-Run OR Autonomous Long-Only Forward Paper Session
+    # 5. Stage B-E: Dry-Run, Observation-Only Soak, OR Autonomous Long-Only
     # -----------------------------------------------------------------------
     if ($DryRun) {
         Write-SoakLog "Running --dry-run validation..."
@@ -253,8 +264,14 @@ print(json.dumps({
         exit $dryExit
     }
 
-    Write-SoakLog "Launching autonomous long-only forward paper session (--autonomous-long-only)..."
-    $liveArgs = $baseArgs + @("--autonomous-long-only")
+    if ($ObservationOnly) {
+        Write-SoakLog "Launching observation-only live-feed soak (--observation-only; NO_NEW_ENTRIES held throughout)..."
+        $liveArgs = $baseArgs + @("--observation-only")
+    }
+    else {
+        Write-SoakLog "Launching autonomous long-only forward paper session (--autonomous-long-only)..."
+        $liveArgs = $baseArgs + @("--autonomous-long-only")
+    }
     & $PythonExe @liveArgs 2>&1 | ForEach-Object { Write-SoakLog ([string]$_) "SESSION" }
     $sessionExit = $LASTEXITCODE
     Write-SoakLog "Live paper session exited with code $sessionExit."

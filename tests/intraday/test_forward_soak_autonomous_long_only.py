@@ -1654,3 +1654,211 @@ def test_18_evaluate_forward_paper_soak_passing_and_exclusions(tmp_path: Path) -
     assert any("non_nse_trading_day_or_holiday" in r for r in by_id["03_holiday"]["exclusion_reasons"])
     assert "synthetic_data_contamination" in by_id["04_synthetic"]["exclusion_reasons"]
     assert any("audit_integrity_failed" in r for r in by_id["05_audit_fail"]["exclusion_reasons"])
+
+
+# ===========================================================================
+# Scenario 19: Rollout Step 5 Observation-Only Soak (--observation-only)
+# ===========================================================================
+
+
+def test_19_observation_only_soak_holds_no_new_entries_throughout(tmp_path: Path) -> None:
+    jsonl_path = _write_trend_jsonl(
+        tmp_path / "obs_only_uptrend.jsonl",
+        symbol="TCS",
+        session_date=VALID_TRADING_DAY,
+        direction="UP",
+        start_price=2000.0,
+        end_hour=10,
+        end_minute=20,
+    )
+    out_dir = tmp_path / "obs_only_out"
+    rc = run_live_paper_session.main(
+        [
+            "--provider",
+            "offline_jsonl",
+            "--jsonl-file",
+            str(jsonl_path),
+            "--symbols",
+            "TCS,RELIANCE",
+            "--observation-only",
+            "--output-dir",
+            str(out_dir),
+            "--lock-file",
+            str(tmp_path / "obs.lock"),
+        ]
+    )
+    assert rc == 0
+    state_path = out_dir / "live_paper_state.json"
+    assert state_path.exists()
+    state = json.loads(state_path.read_text(encoding="utf-8"))
+    assert state["symbols"] == ["TCS", "RELIANCE"]
+    assert state["trade_count"] == 0
+    assert state["bars_1m_evaluated"] >= 45
+    assert state["autonomous_controller_summary"] is not None
+    assert state["autonomous_controller_summary"]["observation_only"] is True
+    transitions = state["autonomous_controller_summary"]["transitions"]
+    assert len(transitions) >= 1
+    assert all(t["transitioned"] is False for t in transitions)
+    assert any(
+        "OBSERVATION_ONLY_MODE:NO_NEW_ENTRIES_HELD_THROUGHOUT" in r
+        for t in transitions
+        for r in t["reasons"]
+    )
+
+
+# ===========================================================================
+# Scenario 20: Preflight token-map validation & silence staleness at 09:30 IST
+# ===========================================================================
+
+
+def test_20_preflight_validates_token_map_and_0930_detects_silent_stale_feed(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    monkeypatch.setenv("KITE_API_KEY", "test_key_redacted")
+    monkeypatch.setenv("KITE_ACCESS_TOKEN", "test_token_redacted")
+
+    # 1. Missing --token-map for zerodha fails --preflight-only cleanly with exit code 2
+    rc_missing = run_live_paper_session.main(
+        [
+            "--provider",
+            "zerodha",
+            "--symbols",
+            "RELIANCE,TCS,ITC",
+            "--output-dir",
+            str(tmp_path / "pf_missing"),
+            "--preflight-only",
+        ]
+    )
+    out_missing = json.loads(capsys.readouterr().out)
+    assert rc_missing == 2
+    assert out_missing["passed"] is False
+    assert out_missing["checks"]["token_map_valid"] is False
+    assert "PREFLIGHT_FAILED:token_map_valid" in out_missing["failure_reasons"]
+
+    # 2. Incomplete --token-map (missing ITC) also fails --preflight-only
+    incomplete_map = tmp_path / "incomplete_tokens.json"
+    incomplete_map.write_text(json.dumps({"RELIANCE": 738561, "TCS": 2953217}), encoding="utf-8")
+    rc_inc = run_live_paper_session.main(
+        [
+            "--provider",
+            "zerodha",
+            "--symbols",
+            "RELIANCE,TCS,ITC",
+            "--token-map",
+            str(incomplete_map),
+            "--output-dir",
+            str(tmp_path / "pf_inc"),
+            "--preflight-only",
+        ]
+    )
+    out_inc = json.loads(capsys.readouterr().out)
+    assert rc_inc == 2
+    assert out_inc["checks"]["token_map_valid"] is False
+
+    # 3. Complete silence between last tick at 09:25 and 09:30 evaluation (>180s) blocks transition
+    portfolio = IntradayPaperPortfolio(initial_capital=50_000.0)
+    risk = DeterministicRiskEngine()
+    gate = MandatoryExecutionGate(risk_engine=risk)
+    ctrl = AutonomousLongOnlySessionController(
+        session_date=VALID_TRADING_DAY,
+        provider="offline_jsonl",
+        symbols=("TCS",),
+        output_dir=tmp_path / "silent_stale",
+        min_observation_bars=10,
+        max_stale_seconds=180.0,
+    )
+    assert ctrl.run_preflight(risk_engine=risk, portfolio=portfolio).passed is True
+    ctrl.start_observation(gate, _ist(VALID_TRADING_DAY, 9, 15))
+    # Feed 10 bars up to 09:25 IST, then complete silence until 09:30 IST (300s > 180s)
+    _feed_clean_observation_window(ctrl, gate, VALID_TRADING_DAY, bars=10)
+    dec = ctrl.evaluate_0930_transition(
+        execution_gate=gate,
+        risk_engine=risk,
+        portfolio=portfolio,
+        current_time=_ist(VALID_TRADING_DAY, 9, 30, 0),
+    )
+    assert dec.transitioned is False
+    assert ctrl.interrupted is True
+    assert "PRECONDITION_3_FAILED:FEED_INTERRUPTED_OR_STALE" in dec.reasons
+
+
+# ===========================================================================
+# Scenario 21: Live stream EOD auto-stop at 15:30 IST & evaluator contract
+# ===========================================================================
+
+
+def test_21_live_stream_auto_stops_at_1530_and_evaluator_excludes_interrupted_runner_output(
+    tmp_path: Path,
+) -> None:
+    from trader.data.tick_recorder import ReadOnlyTickAdapter, TickEvent
+
+    class _MockLiveAdapter(ReadOnlyTickAdapter):
+        provider_name = "zerodha_kite"
+
+        def __init__(self) -> None:
+            self.stopped = False
+            self.ticks_emitted = 0
+
+        def validate_credentials(self) -> None:
+            return None
+
+        def stop(self) -> None:
+            self.stopped = True
+
+        def stream(self, symbols: list[str], on_tick: Any) -> None:
+            # Emit ticks from 15:14 to 15:31 IST; runner must call stop() as soon as 15:30 tick arrives
+            cur = _ist(VALID_TRADING_DAY, 15, 14, 0)
+            while cur <= _ist(VALID_TRADING_DAY, 15, 35, 0) and not self.stopped:
+                self.ticks_emitted += 1
+                on_tick(
+                    TickEvent(
+                        symbol=symbols[0],
+                        exchange="NSE",
+                        timestamp_ist=cur,
+                        ltp=2400.0,
+                        volume_delta=100.0,
+                        provider="zerodha_kite",
+                    )
+                )
+                cur += timedelta(seconds=30)
+
+    adapter = _MockLiveAdapter()
+    runner = LivePaperTradingRunner(
+        adapter=adapter,
+        output_dir=tmp_path / "live_eod",
+    )
+    summary = runner.run(["TCS"])
+    assert adapter.stopped is True
+    assert summary.ticks_accepted > 0
+
+    # Verify an interrupted session produced by LivePaperTradingRunner is excluded by evaluate_forward_paper_soak
+    soak_root = tmp_path / "real_runner_soak"
+    sess_dir = soak_root / "2026-11-20"
+    portfolio = IntradayPaperPortfolio(initial_capital=50_000.0)
+    risk = DeterministicRiskEngine()
+    gate = MandatoryExecutionGate(risk_engine=risk)
+    ctrl = AutonomousLongOnlySessionController(
+        session_date=VALID_TRADING_DAY,
+        provider="zerodha",
+        symbols=("TCS",),
+        output_dir=sess_dir,
+    )
+    assert ctrl.run_preflight(risk_engine=risk, portfolio=portfolio, credentials_present=True).passed is True
+    ctrl.start_observation(gate, _ist(VALID_TRADING_DAY, 9, 15))
+    ctrl.handle_disconnect(gate, _ist(VALID_TRADING_DAY, 9, 22), "SIMULATED_WS_DROP")
+
+    runner_int = LivePaperTradingRunner(
+        adapter=_MockLiveAdapter(),
+        output_dir=sess_dir,
+        portfolio=portfolio,
+        execution_gate=gate,
+        session_controller=ctrl,
+    )
+    sum_int = runner_int.run(["TCS"])
+    assert sum_int.interrupted is True
+    assert sum_int.session_status == "INTERRUPTED"
+
+    eval_rep = soak_eval.evaluate_forward_paper_soak(soak_root, write_outputs=False)
+    assert eval_rep["valid_sessions"] == 0
+    assert eval_rep["invalid_sessions"] == 1
+

@@ -119,17 +119,11 @@ jobs:
           pytest tests/intraday/test_autonomous_qa_remediation.py -v --tb=short
           AUTO_QA_RC=$?
 
-          # 6. Forward soak autonomous long-only tests (run if file exists)
+          # 6. Forward soak autonomous long-only tests
           echo "=== [6/9] Forward soak autonomous long-only tests ==="
-          if [ -f "tests/intraday/test_forward_soak_autonomous_long_only.py" ]; then
-            pytest tests/intraday/test_forward_soak_autonomous_long_only.py -v --tb=short
-            SOAK_RC=$?
-            SOAK_PRESENT="true"
-          else
-            echo "SKIPPED_NOT_PRESENT: tests/intraday/test_forward_soak_autonomous_long_only.py not yet present"
-            SOAK_RC=0
-            SOAK_PRESENT="false"
-          fi
+          pytest tests/intraday/test_forward_soak_autonomous_long_only.py -v --tb=short
+          SOAK_RC=$?
+          SOAK_PRESENT="true"
 
           # 7. Static safety & invariant scan
           echo "=== [7/9] Static safety & invariant scan ==="

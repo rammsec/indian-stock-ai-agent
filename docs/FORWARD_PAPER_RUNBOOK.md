@@ -157,11 +157,14 @@ powershell -ExecutionPolicy Bypass -File .\scripts\windows\register_bharatalpha_
 
 ---
 
-## 6. Copy-Paste Operational Commands (PowerShell)
+## 6. Staged Operator Rollout & Copy-Paste Commands (PowerShell)
 
 Run all commands from the repository root (e.g. `C:\dev\indian-stock-ai-agent`).
+We follow a strict **staged rollout** so the Windows host, broker WebSocket feed, credentials, sleep guard, EOD auto-stop, and recovery mechanisms are proven under `NO_NEW_ENTRIES` before unattended `ALLOW_LONG` paper entries are switched on.
 
-### 6.1 Preflight Check (`--preflight-only`)
+### 6.1 Stage 1 — Manual Preflight Check (`--preflight-only`)
+
+Validates `LIVE_TRADING_ENABLED=False`, `Asia/Kolkata` timezone, NSE trading day calendar, DPAPI/env credentials, `--token-map` completeness for all requested symbols, disk space, and single-instance PID lock (without logging secrets):
 
 ```powershell
 python scripts\run_live_paper_session.py `
@@ -170,12 +173,14 @@ python scripts\run_live_paper_session.py `
     --token-map config\token_map.json `
     --profile ORB_BREAKOUT `
     --capital 50000 `
-    --output-dir data\forward_soak\preflight_check `
+    --output-dir data\forward_soak_preflight `
     --lock-file data\forward_soak\bharatalpha_soak.lock `
     --preflight-only
 ```
 
-### 6.2 Dry-Run Validation (`--dry-run`)
+### 6.2 Stage 2 — Manual Dry-Run Validation (`--dry-run`)
+
+Validates read-only broker adapter construction, symbol-to-token mapping, and local credential presence:
 
 ```powershell
 python scripts\run_live_paper_session.py `
@@ -184,13 +189,55 @@ python scripts\run_live_paper_session.py `
     --token-map config\token_map.json `
     --profile ORB_BREAKOUT `
     --capital 50000 `
-    --output-dir data\forward_soak\dry_run `
+    --output-dir data\forward_soak_dry_run `
     --dry-run
 ```
 
-### 6.3 First Autonomous Long-Only Session (`--autonomous-long-only`)
+Or via the Windows wrapper:
 
-Recommended via the Windows wrapper (enables reversible sleep guard, DPAPI secret load, preflight abort, and post-session evaluator):
+```powershell
+powershell -ExecutionPolicy Bypass -File .\scripts\windows\run_bharatalpha_soak.ps1 `
+    -Provider zerodha `
+    -Symbols RELIANCE,TCS,ITC `
+    -TokenMapPath .\config\token_map.json `
+    -Profile ORB_BREAKOUT `
+    -Capital 50000 `
+    -SoakRoot .\data\forward_soak `
+    -DryRun
+```
+
+### 6.3 Stage 3 — First Live-Feed Session: Observation-Only Soak (`-ObservationOnly` / `--observation-only`)
+
+Run the **first full live-feed market session** with `NO_NEW_ENTRIES` held throughout (`09:15–15:30 IST`). This runs the complete `AutonomousLongOnlySessionController` stack (Stage A preflight, single-instance PID lock, reversible sleep guard, live tick ingestion, causal 1s/1m/5m bar building, feed-staleness monitoring, checkpointing, `15:30 IST` automatic stream stop, and EOD SHA-256 archival) while **holding `NO_NEW_ENTRIES` past `09:30 IST` so zero BUY orders are placed**:
+
+```powershell
+powershell -ExecutionPolicy Bypass -File .\scripts\windows\run_bharatalpha_soak.ps1 `
+    -Provider zerodha `
+    -Symbols RELIANCE,TCS,ITC `
+    -TokenMapPath .\config\token_map.json `
+    -Profile ORB_BREAKOUT `
+    -Capital 50000 `
+    -SoakRoot .\data\forward_soak `
+    -ObservationOnly
+```
+
+Or directly via Python:
+
+```powershell
+python scripts\run_live_paper_session.py `
+    --provider zerodha `
+    --symbols RELIANCE TCS ITC `
+    --token-map config\token_map.json `
+    --profile ORB_BREAKOUT `
+    --capital 50000 `
+    --output-dir data\forward_soak\2026-12-01 `
+    --lock-file data\forward_soak\bharatalpha_soak.lock `
+    --observation-only
+```
+
+### 6.4 Stage 4 — Enable Unattended Autonomous Long-Only Paper Trading (`--autonomous-long-only`)
+
+Only after the Stage 3 observation-only soak succeeds (proving the Windows machine, broker feed, credentials, EOD termination, and audit archives behave cleanly), enable automatic long-only paper trading (`09:15–09:29 IST` `NO_NEW_ENTRIES` → `09:30 IST` automatic transition to `ALLOW_LONG` when all 8 preconditions pass):
 
 ```powershell
 powershell -ExecutionPolicy Bypass -File .\scripts\windows\run_bharatalpha_soak.ps1 `
@@ -211,12 +258,12 @@ python scripts\run_live_paper_session.py `
     --token-map config\token_map.json `
     --profile ORB_BREAKOUT `
     --capital 50000 `
-    --output-dir data\forward_soak\2026-12-01 `
+    --output-dir data\forward_soak\2026-12-02 `
     --lock-file data\forward_soak\bharatalpha_soak.lock `
     --autonomous-long-only
 ```
 
-### 6.4 Post-Session Forward Evidence Evaluator
+### 6.5 Post-Session Forward Evidence Evaluator
 
 ```powershell
 python scripts\evaluate_forward_paper_soak.py `

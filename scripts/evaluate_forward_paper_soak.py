@@ -331,12 +331,26 @@ def _evaluate_single_session(state_path: Path, soak_dir: Path) -> dict[str, Any]
 
     # Completeness & interruption checks
     status_str = str(state.get("session_status") or state.get("status") or "").strip().upper()
-    interrupted = bool(state.get("interrupted", False)) or (status_str in INCOMPLETE_STATUSES)
+    ctrl_summary = state.get("autonomous_controller_summary")
+    ctrl_interrupted = False
+    ctrl_stage = ""
+    if isinstance(ctrl_summary, dict):
+        ctrl_interrupted = bool(ctrl_summary.get("interrupted", False))
+        ctrl_stage = str(ctrl_summary.get("stage") or "").strip().upper()
+        if ctrl_stage in ("HALTED_OR_INTERRUPTED", "PREFLIGHT"):
+            ctrl_interrupted = True
+    interrupted = (
+        bool(state.get("interrupted", False))
+        or ctrl_interrupted
+        or (status_str in INCOMPLETE_STATUSES)
+    )
     if state.get("session_complete") is False or state.get("completed") is False:
         interrupted = True
     record["interrupted"] = interrupted
     if interrupted:
-        record["exclusion_reasons"].append(f"incomplete_or_interrupted_session:{status_str or 'interrupted'}")
+        record["exclusion_reasons"].append(
+            f"incomplete_or_interrupted_session:{status_str or ctrl_stage or 'interrupted'}"
+        )
 
     ticks_accepted = int(state.get("ticks_accepted", 0) or 0)
     bars_1m = int(state.get("bars_1m_evaluated", 0) or 0)
@@ -568,7 +582,10 @@ def evaluate_forward_paper_soak(
             )
 
         sess_cap = float(r["initial_capital_inr"] or base_capital)
-        trades = r["trades"]
+        trades = sorted(
+            r["trades"],
+            key=lambda tr: str(tr.get("exit_time_ist") or tr.get("entry_time_ist") or ""),
+        )
         if trades:
             for t in trades:
                 all_valid_trades.append(t)

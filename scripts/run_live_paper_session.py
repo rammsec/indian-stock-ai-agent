@@ -142,6 +142,11 @@ def build_cli_parser() -> argparse.ArgumentParser:
         help="Enable AutonomousLongOnlySessionController (Stage A preflight -> 09:15 NO_NEW_ENTRIES -> 09:30 ALLOW_LONG -> 15:15 EOD square-off)",
     )
     parser.add_argument(
+        "--observation-only",
+        action="store_true",
+        help="Run with AutonomousLongOnlySessionController holding NO_NEW_ENTRIES throughout the entire session (Rollout Step 5 observation-only soak)",
+    )
+    parser.add_argument(
         "--preflight-only",
         action="store_true",
         help="Run Stage A preflight verification, print JSON result without secrets, and exit 0 (PASS) or 2 (FAIL)",
@@ -185,18 +190,44 @@ def _scan_jsonl_time_bounds(jsonl_file: Path | None) -> tuple[datetime | None, d
     return min_ts, max_ts
 
 
+def _check_token_map_for_preflight(
+    provider: str,
+    raw_token_map: str | None,
+    clean_symbols: list[str],
+) -> tuple[bool, dict[str, Any]]:
+    """Validate `--token-map` for Stage A preflight without raising an unhandled exception."""
+    if provider == "offline_jsonl":
+        try:
+            return True, parse_token_map(raw_token_map)
+        except Exception:
+            return False, {}
+    try:
+        tmap = parse_token_map(raw_token_map)
+    except Exception:
+        return False, {}
+    if not tmap:
+        return False, {}
+    missing = [s for s in clean_symbols if s not in tmap]
+    if missing:
+        return False, tmap
+    return True, tmap
+
+
 def main(argv: list[str] | None = None) -> int:
     assert_paper_only_live_runner()
     parser = build_cli_parser()
     args = parser.parse_args(argv)
 
-    if args.autonomous_long_only and args.human_permission in ("ALLOW_SHORT", "ALLOW_BOTH"):
+    use_controller = bool(args.autonomous_long_only or args.observation_only)
+
+    if use_controller and args.human_permission in ("ALLOW_SHORT", "ALLOW_BOTH"):
+        flag_name = "--observation-only" if args.observation_only else "--autonomous-long-only"
         print(
             json.dumps(
                 {
                     "status": "REJECTED",
                     "error": (
-                        f"--autonomous-long-only NEVER permits --human-permission {args.human_permission}"
+                        f"{flag_name} NEVER permits --human-permission {args.human_permission}"
                     ),
                 },
                 indent=2,
@@ -205,7 +236,27 @@ def main(argv: list[str] | None = None) -> int:
         )
         return 2
 
-    clean_symbols = [s.strip().upper() for s in args.symbols if s.strip()]
+    if args.observation_only and args.human_permission not in ("NO_NEW_ENTRIES",):
+        print(
+            json.dumps(
+                {
+                    "status": "REJECTED",
+                    "error": (
+                        f"--observation-only requires NO_NEW_ENTRIES throughout (got --human-permission {args.human_permission})"
+                    ),
+                },
+                indent=2,
+            ),
+            file=sys.stderr,
+        )
+        return 2
+
+    clean_symbols = [
+        part.strip().upper()
+        for raw_sym in args.symbols
+        for part in str(raw_sym).split(",")
+        if part.strip()
+    ]
     now_ist = datetime.now(IST_TZ)
     min_ts, max_ts = (
         _scan_jsonl_time_bounds(args.jsonl_file)
@@ -215,6 +266,9 @@ def main(argv: list[str] | None = None) -> int:
     session_date = min_ts.date() if min_ts is not None else now_ist.date()
 
     if args.preflight_only:
+        tmap_ok, _ = _check_token_map_for_preflight(
+            args.provider, args.token_map, clean_symbols
+        )
         portfolio = IntradayPaperPortfolio(initial_capital=float(args.capital))
         risk_engine = DeterministicRiskEngine()
         controller = AutonomousLongOnlySessionController(
@@ -222,10 +276,12 @@ def main(argv: list[str] | None = None) -> int:
             provider=args.provider,
             symbols=tuple(clean_symbols),
             output_dir=args.output_dir,
+            observation_only=bool(args.observation_only),
         )
         preflight = controller.run_preflight(
             risk_engine=risk_engine,
             portfolio=portfolio,
+            token_map_valid=tmap_ok,
             lock_file=args.lock_file,
         )
         controller.release_lock()
@@ -249,11 +305,12 @@ def main(argv: list[str] | None = None) -> int:
                     "provider": adapter.provider_name,
                     "symbols": clean_symbols,
                     "token_map_count": len(token_map),
-                    "human_permission": args.human_permission,
+                    "human_permission": "NO_NEW_ENTRIES" if args.observation_only else args.human_permission,
                     "central_direction": args.central_direction,
                     "profile": args.profile,
                     "capital_inr": args.capital,
                     "autonomous_long_only": bool(args.autonomous_long_only),
+                    "observation_only": bool(args.observation_only),
                     "live_trading_enabled": LIVE_TRADING_ENABLED,
                     "read_only_mode": READ_ONLY_MODE,
                 },
@@ -309,7 +366,7 @@ def main(argv: list[str] | None = None) -> int:
     execution_gate: MandatoryExecutionGate | None = None
     human_instr: AuthorityInstruction | None = None
 
-    if args.autonomous_long_only:
+    if use_controller:
         portfolio = IntradayPaperPortfolio(initial_capital=float(cfg.initial_capital_inr))
         risk_engine = DeterministicRiskEngine(max_risk_per_trade_pct=cfg.risk_pct)
         execution_gate = MandatoryExecutionGate(risk_engine=risk_engine)
@@ -318,10 +375,12 @@ def main(argv: list[str] | None = None) -> int:
             provider=args.provider,
             symbols=tuple(clean_symbols),
             output_dir=args.output_dir,
+            observation_only=bool(args.observation_only),
         )
         preflight = session_controller.run_preflight(
             risk_engine=risk_engine,
             portfolio=portfolio,
+            token_map_valid=True,
             lock_file=args.lock_file,
         )
         if not preflight.passed:
@@ -352,7 +411,7 @@ def main(argv: list[str] | None = None) -> int:
         central_instruction=central_instr,
         ml_scorer=ml_scorer_fn,
         session_controller=session_controller,
-        long_only_standing_mode=bool(args.autonomous_long_only),
+        long_only_standing_mode=use_controller,
     )
 
     def _graceful_stop(signum: int, _frame: Any) -> None:
