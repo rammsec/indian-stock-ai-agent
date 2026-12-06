@@ -58,6 +58,10 @@ from trader.intelligence.chart_overlays import (
 from trader.portfolio.cost_calculator import calculate_intraday_costs
 from trader.portfolio.ledger import IntradayPaperPortfolio, round_to_nse_tick
 from trader.risk.engine import DeterministicRiskEngine, RiskState
+from trader.timing.autonomous_session_controller import (
+    AutonomousLongOnlySessionController,
+    SessionStage,
+)
 from trader.timing.candle_timing_agent import (
     AlignmentStatus,
     TimingAssessment,
@@ -175,10 +179,25 @@ class LivePaperSessionSummary:
     final_risk_state: str = "ACTIVE"
     final_cash_inr: float = 0.0
     final_equity_inr: float = 0.0
+    autonomous_controller_summary: dict[str, Any] | None = None
+    session_date: str | None = None
+    session_status: str = "COMPLETED"
+    interrupted: bool = False
+    initial_capital_inr: float = DEFAULT_INITIAL_CAPITAL_INR
+    open_positions: list[dict[str, Any]] = field(default_factory=list)
+    open_positions_count: int = 0
+    margin_call_triggered: bool = False
+    cap_breaches: int = 0
+    max_single_stock_exposure_pct: float = 0.0
+    max_portfolio_exposure_pct: float = 0.0
+    max_intraday_drawdown_pct: float = 0.0
 
     def to_dict(self) -> dict[str, Any]:
-        return {
+        payload: dict[str, Any] = {
             "schema_version": "cycle021_remed01_live_paper_session_v2",
+            "session_date": self.session_date,
+            "session_status": self.session_status,
+            "interrupted": self.interrupted,
             "provider": self.provider,
             "symbols": self.symbols,
             "strategy_profile": self.strategy_profile,
@@ -187,20 +206,31 @@ class LivePaperSessionSummary:
             "ticks_accepted": self.ticks_accepted,
             "bars_1m_evaluated": self.bars_1m_evaluated,
             "trade_count": len(self.trades),
+            "initial_capital_inr": round(self.initial_capital_inr, 2),
             "total_gross_pnl_inr": round(self.total_gross_pnl_inr, 2),
             "total_friction_inr": round(self.total_friction_inr, 2),
             "total_net_pnl_inr": round(self.total_net_pnl_inr, 2),
             "final_cash_inr": round(self.final_cash_inr, 2),
             "final_equity_inr": round(self.final_equity_inr, 2),
+            "open_positions": list(self.open_positions),
+            "open_positions_count": int(self.open_positions_count),
             "final_risk_state": self.final_risk_state,
             "gate_rejections_count": self.gate_rejections_count,
             "authority_audit_verified": self.authority_audit_verified,
             "risk_audit_verified": self.risk_audit_verified,
             "ledger_integrity_verified": self.ledger_integrity_verified,
+            "margin_call_triggered": bool(self.margin_call_triggered),
+            "cap_breaches": int(self.cap_breaches),
+            "max_single_stock_exposure_pct": round(self.max_single_stock_exposure_pct, 4),
+            "max_portfolio_exposure_pct": round(self.max_portfolio_exposure_pct, 4),
+            "max_intraday_drawdown_pct": round(self.max_intraday_drawdown_pct, 4),
             "trades": [t.to_dict() for t in self.trades],
             "archived_provenance_files": self.archived_provenance_files,
             "state_json_path": self.state_json_path,
         }
+        if self.autonomous_controller_summary is not None:
+            payload["autonomous_controller_summary"] = self.autonomous_controller_summary
+        return payload
 
 
 def _build_advisory_timing_assessment(
@@ -265,6 +295,8 @@ class LivePaperTradingRunner:
         central_instruction: AuthorityInstruction | None = None,
         ml_scorer: Callable[[dict[str, float]], float] | None = None,
         on_bar_evaluated: Callable[[dict[str, Any]], None] | None = None,
+        session_controller: AutonomousLongOnlySessionController | None = None,
+        long_only_standing_mode: bool = False,
     ) -> None:
         assert_paper_only_live_runner()
         self.adapter = adapter
@@ -272,6 +304,8 @@ class LivePaperTradingRunner:
         self.config = config or LivePaperConfig()
         self.ml_scorer = ml_scorer
         self.on_bar_evaluated = on_bar_evaluated
+        self.session_controller = session_controller
+        self.long_only_standing_mode = bool(long_only_standing_mode or (session_controller is not None))
 
         # Mandatory 5-tier governed stack (NO private _open_positions or _equity_inr bypass!)
         self.portfolio = portfolio or IntradayPaperPortfolio(initial_capital=float(self.config.initial_capital_inr))
@@ -323,6 +357,41 @@ class LivePaperTradingRunner:
         self._gate_rejections_count: int = 0
         self._last_direction_by_symbol: dict[str, str] = {}
         self._last_watermark_ist: datetime | None = None
+        self._executed_signal_keys: set[str] = set()
+        self._peak_equity_inr: float = float(self.portfolio.initial_capital)
+        self._max_intraday_drawdown_pct: float = 0.0
+        self._max_single_stock_exposure_pct: float = 0.0
+        self._max_portfolio_exposure_pct: float = 0.0
+        if self.session_controller is not None:
+            ckpt = self.session_controller.load_checkpoint()
+            if ckpt is not None:
+                self._executed_signal_keys.update(
+                    str(k) for k in ckpt.get("executed_signal_keys", [])
+                )
+
+    def _update_exposure_and_drawdown_metrics(self) -> None:
+        """Update observed single-stock exposure %, gross portfolio exposure %, and MTM drawdown %."""
+        init_cap = max(float(self.portfolio.initial_capital), 1e-6)
+        eq = float(self.portfolio.total_equity)
+        if eq > self._peak_equity_inr:
+            self._peak_equity_inr = eq
+        if self._peak_equity_inr > 0.0:
+            dd_pct = ((self._peak_equity_inr - eq) / self._peak_equity_inr) * 100.0
+            if dd_pct > self._max_intraday_drawdown_pct:
+                self._max_intraday_drawdown_pct = dd_pct
+
+        total_notional = 0.0
+        for p in self.portfolio.positions.values():
+            if p is not None and p.quantity > 0:
+                px = float(getattr(p, "current_price", p.entry_price) or p.entry_price)
+                stock_notional = abs(float(p.quantity) * px)
+                total_notional += stock_notional
+                stock_pct = (stock_notional / init_cap) * 100.0
+                if stock_pct > self._max_single_stock_exposure_pct:
+                    self._max_single_stock_exposure_pct = stock_pct
+        port_pct = (total_notional / init_cap) * 100.0
+        if port_pct > self._max_portfolio_exposure_pct:
+            self._max_portfolio_exposure_pct = port_pct
 
     # ------------------------------------------------------------------
     # Governed Authority Controls (Decision 1, 2, 3)
@@ -458,6 +527,14 @@ class LivePaperTradingRunner:
             self._bars_1m_history[sym] = self._bars_1m_history[sym][-450:]
 
         self._bars_1m_evaluated += 1
+        if self.session_controller is not None:
+            self.session_controller.record_completed_1m_bar(ts_close)
+            self.session_controller.evaluate_0930_transition(
+                execution_gate=self.execution_gate,
+                risk_engine=self.risk_engine,
+                portfolio=self.portfolio,
+                current_time=ts_close,
+            )
         df = pd.DataFrame(self._bars_1m_history[sym])
         overlays = compute_chart_overlays(df, session_date=day)
 
@@ -530,6 +607,7 @@ class LivePaperTradingRunner:
                     break
         if pos is not None and pos.quantity > 0:
             pos.current_price = round_to_nse_tick(bar.close)
+        self._update_exposure_and_drawdown_metrics()
         self.risk_engine.check_daily_loss_limit(self.portfolio)
         if self.risk_engine.state == RiskState.ACTIVE and ts_close.time() >= INTRADAY_REDUCING_WIND_DOWN_TIME:
             self.risk_engine.state = RiskState.REDUCING
@@ -591,6 +669,11 @@ class LivePaperTradingRunner:
                     if cand_tick > bar.close and cand_tick < meta["active_sl"]:
                         meta["active_sl"] = cand_tick
                         pos.stop_loss = cand_tick
+            self._update_exposure_and_drawdown_metrics()
+            if self.session_controller is not None:
+                self.session_controller.save_checkpoint(
+                    self.portfolio, self._executed_signal_keys, len(self._trades)
+                )
             if self.on_bar_evaluated is not None:
                 self.on_bar_evaluated(self._build_bar_event(sym, bar, eff_dir, overlays.to_dict()))
             return
@@ -627,6 +710,14 @@ class LivePaperTradingRunner:
                         want_side = "BUY"
                     elif eff_dir == "BEARISH" and overlays.supertrend_direction == "BEARISH":
                         want_side = "SELL"
+
+                # Long-only standing mode: strictly reject any short-opening entry candidate
+                if want_side == "SELL" and self.long_only_standing_mode:
+                    want_side = None
+
+                signal_key = f"{sym}|{ts_open.isoformat()}|{want_side}" if want_side is not None else ""
+                if want_side is not None and signal_key in self._executed_signal_keys:
+                    want_side = None
 
                 if want_side is not None:
                     entry_px = round_to_nse_tick(bar.close)
@@ -768,6 +859,7 @@ class LivePaperTradingRunner:
                                         reservation_order_id=res_id,
                                     )
                                     if executed:
+                                        self._executed_signal_keys.add(signal_key)
                                         self._pos_meta[sym] = {
                                             "initial_sl": sl,
                                             "active_sl": sl,
@@ -778,9 +870,14 @@ class LivePaperTradingRunner:
                                             "ml_win_prob": ml_prob,
                                         }
                                         self._entries_today[(sym, day)] += 1
+                                        self._update_exposure_and_drawdown_metrics()
                                     else:
                                         self._gate_rejections_count += 1
 
+        if self.session_controller is not None:
+            self.session_controller.save_checkpoint(
+                self.portfolio, self._executed_signal_keys, len(self._trades)
+            )
         if self.on_bar_evaluated is not None:
             self.on_bar_evaluated(self._build_bar_event(sym, bar, eff_dir, overlays.to_dict()))
 
@@ -819,9 +916,18 @@ class LivePaperTradingRunner:
     def _handle_tick(self, tick: TickEvent) -> None:
         """Ingest one read-only tick, flush any causally closed bars, and evaluate 1m closes."""
         with self._state_lock:
-            if not self.aggregator.ingest_tick(tick):
-                return
             ts_ist = tick.timestamp_ist.astimezone(IST_TZ)
+            if not self.aggregator.ingest_tick(tick):
+                if (
+                    self.adapter.provider_name != "offline_replay"
+                    and ts_ist.time() >= time(15, 30)
+                ):
+                    self.adapter.stop()
+                return
+            if self.session_controller is not None:
+                self.session_controller.record_tick_health(
+                    ts_ist, execution_gate=self.execution_gate
+                )
             self._raw_ticks_by_symbol_day[(tick.symbol, ts_ist.date())].append(tick)
             if self._last_watermark_ist is None or ts_ist > self._last_watermark_ist:
                 self._last_watermark_ist = ts_ist
@@ -836,13 +942,39 @@ class LivePaperTradingRunner:
     def run(self, symbols: Iterable[str]) -> LivePaperSessionSummary:
         """Stream read-only ticks, evaluate closed 1m bars via MandatoryExecutionGate, and archive."""
         assert_paper_only_live_runner()
-        clean_symbols = [s.strip().upper() for s in symbols if s.strip()]
+        clean_symbols = [
+            part.strip().upper()
+            for raw_sym in symbols
+            for part in str(raw_sym).split(",")
+            if part.strip()
+        ]
         if not clean_symbols:
             raise ValueError("At least one NSE symbol is required")
+
+        stop_watchdog = threading.Event()
+        watchdog_thread: threading.Thread | None = None
+        if self.adapter.provider_name != "offline_replay":
+            def _eod_watchdog() -> None:
+                while not stop_watchdog.wait(timeout=5.0):
+                    now_ist = datetime.now(IST_TZ)
+                    if now_ist.time() >= time(15, 31):
+                        try:
+                            self.adapter.stop()
+                        except Exception:
+                            pass
+                        break
+
+            watchdog_thread = threading.Thread(
+                target=_eod_watchdog,
+                name="bharatalpha-eod-watchdog",
+                daemon=True,
+            )
+            watchdog_thread.start()
 
         try:
             self.adapter.stream(clean_symbols, self._handle_tick)
         finally:
+            stop_watchdog.set()
             with self._state_lock:
                 remaining = self.aggregator.finalize_all()
                 for bar in remaining:
@@ -879,6 +1011,8 @@ class LivePaperTradingRunner:
                         is_risk_exit=True,
                     )
 
+            self._update_exposure_and_drawdown_metrics()
+
             prov_files: list[str] = []
             for (sym, day), raw_ticks in sorted(self._raw_ticks_by_symbol_day.items()):
                 tf_map = self._archived_bars.get((sym, day), {tf: [] for tf in self.timeframes})
@@ -896,6 +1030,41 @@ class LivePaperTradingRunner:
             ledger_ok, _ = self.portfolio.verify_ledger_integrity()
             risk_ok = bool(self.risk_engine.verify_audit_chain())
             auth_ok = self.execution_gate.verify_audit_chain()
+
+            ctrl_summary: dict[str, Any] | None = None
+            interrupted_flag = False
+            sess_status = "COMPLETED"
+            sess_date_iso = (
+                self._active_session_date.isoformat()
+                if self._active_session_date is not None
+                else None
+            )
+            if self.session_controller is not None:
+                sess_date_iso = self.session_controller.session_date.isoformat()
+                if self.session_controller.stage != SessionStage.HALTED_OR_INTERRUPTED:
+                    self.session_controller.stage = SessionStage.COMPLETED
+                interrupted_flag = bool(
+                    self.session_controller.interrupted
+                    or self.session_controller.stage == SessionStage.HALTED_OR_INTERRUPTED
+                )
+                if interrupted_flag:
+                    sess_status = "INTERRUPTED"
+                self.session_controller.save_checkpoint(
+                    self.portfolio, self._executed_signal_keys, len(self._trades)
+                )
+                ctrl_summary = self.session_controller.summary_dict()
+                self.session_controller.release_lock()
+
+            remaining_open = [
+                {
+                    "symbol": p.symbol,
+                    "side": getattr(p, "side", "LONG"),
+                    "quantity": int(p.quantity),
+                    "entry_price": float(p.entry_price),
+                }
+                for p in self.portfolio.positions.values()
+                if p is not None and p.quantity > 0
+            ]
 
             summary = LivePaperSessionSummary(
                 provider=self.adapter.provider_name,
@@ -917,6 +1086,18 @@ class LivePaperTradingRunner:
                 final_risk_state=self.risk_engine.state.value,
                 final_cash_inr=self.portfolio.cash,
                 final_equity_inr=self.portfolio.total_equity,
+                autonomous_controller_summary=ctrl_summary,
+                session_date=sess_date_iso,
+                session_status=sess_status,
+                interrupted=interrupted_flag,
+                initial_capital_inr=float(self.portfolio.initial_capital),
+                open_positions=remaining_open,
+                open_positions_count=len(remaining_open),
+                margin_call_triggered=bool(getattr(self.portfolio, "margin_call_triggered", False)),
+                cap_breaches=0,
+                max_single_stock_exposure_pct=self._max_single_stock_exposure_pct,
+                max_portfolio_exposure_pct=self._max_portfolio_exposure_pct,
+                max_intraday_drawdown_pct=self._max_intraday_drawdown_pct,
             )
 
             self.output_dir.mkdir(parents=True, exist_ok=True)
