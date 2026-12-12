@@ -224,8 +224,11 @@ print(json.dumps({
         $runnerScript,
         "--provider", $Provider,
         "--symbols"
-    ) + $Symbols + @(
-        "--token-map", $TokenMapPath,
+    ) + $Symbols
+    if ($Provider -ne "upstox" -or (Test-Path -LiteralPath $TokenMapPath)) {
+        $baseArgs += @("--token-map", $TokenMapPath)
+    }
+    $baseArgs += @(
         "--profile", $Profile,
         "--capital", ([string]$Capital),
         "--output-dir", $sessionDir,

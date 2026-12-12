@@ -214,7 +214,14 @@ class AutonomousLongOnlySessionController:
         if self.provider == "angel_one":
             return all(bool(os.environ.get(k, "").strip()) for k in _ANGEL_ONE_ENV_KEYS)
         if self.provider == "upstox":
-            return all(bool(os.environ.get(k, "").strip()) for k in _UPSTOX_ENV_KEYS)
+            has_key_secret = all(
+                bool(os.environ.get(k, "").strip()) for k in ("UPSTOX_API_KEY", "UPSTOX_API_SECRET")
+            )
+            has_token = bool(
+                os.environ.get("UPSTOX_ANALYTICS_ACCESS_TOKEN", "").strip()
+                or os.environ.get("UPSTOX_ACCESS_TOKEN", "").strip()
+            )
+            return has_key_secret and has_token
         return False
 
     def _check_storage_and_disk(self) -> bool:

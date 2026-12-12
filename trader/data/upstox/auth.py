@@ -79,10 +79,17 @@ class UpstoxCredentials:
 
     @classmethod
     def from_env(cls, *, require_api_key_secret: bool = True) -> "UpstoxCredentials":
-        """Load Upstox credentials strictly from environment variables."""
+        """Load Upstox credentials strictly from environment variables.
+
+        Prefers long-lived read-only ``UPSTOX_ANALYTICS_ACCESS_TOKEN`` when set,
+        falling back to daily ``UPSTOX_ACCESS_TOKEN``.
+        """
         api_key = os.environ.get("UPSTOX_API_KEY", "").strip()
         api_secret = os.environ.get("UPSTOX_API_SECRET", "").strip()
-        access_token = os.environ.get("UPSTOX_ACCESS_TOKEN", "").strip()
+        access_token = (
+            os.environ.get("UPSTOX_ANALYTICS_ACCESS_TOKEN", "").strip()
+            or os.environ.get("UPSTOX_ACCESS_TOKEN", "").strip()
+        )
 
         missing: list[str] = []
         if require_api_key_secret:
@@ -91,7 +98,7 @@ class UpstoxCredentials:
             if not api_secret:
                 missing.append("UPSTOX_API_SECRET")
         if not access_token:
-            missing.append("UPSTOX_ACCESS_TOKEN")
+            missing.append("UPSTOX_ANALYTICS_ACCESS_TOKEN or UPSTOX_ACCESS_TOKEN")
 
         if missing:
             raise UpstoxCredentialsMissingError(
