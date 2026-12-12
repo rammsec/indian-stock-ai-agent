@@ -69,7 +69,19 @@ param(
     [switch]$DryRun,
 
     [Parameter()]
-    [switch]$SkipPostEval
+    [switch]$SkipPostEval,
+
+    [Parameter()]
+    [switch]$EnableGitStatusSync,
+
+    [Parameter()]
+    [string]$TelemetryBranch = "telemetry/yoga7i-status",
+
+    [Parameter()]
+    [int]$StatusIntervalMinutes = 30,
+
+    [Parameter()]
+    [string]$JobName = "BharatAlpha-ForwardPaperSoak-LongOnly"
 )
 
 Set-StrictMode -Version Latest
@@ -94,6 +106,13 @@ if ([string]::IsNullOrWhiteSpace($PythonExe)) {
 [Environment]::SetEnvironmentVariable("LIVE_ORDERS_ENABLED", "false", "Process")
 
 $script:CurrentLogFile = $null
+$script:HeartbeatProc = $null
+$script:TerminalStatusPublished = $false
+$script:StartedAtIst = $null
+$script:IstDate = $null
+$script:SessionDir = $null
+$script:PreflightJsonPath = $null
+$script:StatusScript = Join-Path $RepoRoot "scripts\publish_soak_status.py"
 
 # Normalize $Symbols so both PowerShell array syntax and comma-separated CLI strings (-Symbols RELIANCE,TCS,ITC) work identically
 $Symbols = @(
@@ -102,6 +121,7 @@ $Symbols = @(
     Where-Object { -not [string]::IsNullOrWhiteSpace($_) } |
     ForEach-Object { $_.Trim().ToUpper() }
 )
+$script:SymbolsCsv = ($Symbols -join ",")
 
 # ---------------------------------------------------------------------------
 # 1. Reversible Sleep Prevention via Win32 SetThreadExecutionState
@@ -144,6 +164,112 @@ function Write-SoakLog {
     Write-Output $line
     if ($script:CurrentLogFile) {
         Add-Content -Path $script:CurrentLogFile -Value $line -Encoding UTF8
+    }
+}
+
+function Publish-SoakStatus {
+    param(
+        [string]$Phase,
+        [Nullable[int]]$ExitCode = $null,
+        [string]$Note = ""
+    )
+    if (-not $EnableGitStatusSync) { return }
+    if (-not (Test-Path -LiteralPath $script:StatusScript)) { return }
+    if ([string]::IsNullOrWhiteSpace($script:IstDate)) { return }
+
+    try {
+        $statusArgs = @(
+            $script:StatusScript,
+            "--repo-root", $RepoRoot,
+            "--branch", $TelemetryBranch,
+            "--job-name", $JobName,
+            "--session-date", $script:IstDate,
+            "--phase", $Phase,
+            "--provider", $Provider,
+            "--profile", $Profile,
+            "--symbols", $script:SymbolsCsv,
+            "--capital", ([string]$Capital),
+            "--soak-root", $SoakRoot,
+            "--pid", ([string]$PID),
+            "--push",
+            "--best-effort"
+        )
+        if ($script:SessionDir) { $statusArgs += @("--session-dir", $script:SessionDir) }
+        if ($script:CurrentLogFile) { $statusArgs += @("--log-file", $script:CurrentLogFile) }
+        if ($script:PreflightJsonPath -and (Test-Path -LiteralPath $script:PreflightJsonPath)) {
+            $statusArgs += @("--preflight-json", $script:PreflightJsonPath)
+        }
+        if ($script:StartedAtIst) { $statusArgs += @("--started-at-ist", $script:StartedAtIst) }
+        if ($null -ne $ExitCode) { $statusArgs += @("--exit-code", ([string]$ExitCode)) }
+        if (-not [string]::IsNullOrWhiteSpace($Note)) { $statusArgs += @("--note", $Note) }
+        if ($ObservationOnly) { $statusArgs += "--observation-only" }
+        if ($DryRun) { $statusArgs += "--dry-run" }
+
+        $out = @(& $PythonExe @statusArgs 2>&1 | ForEach-Object { [string]$_ })
+        Write-SoakLog ("Git telemetry sync [$Phase -> $TelemetryBranch]: " + ($out -join " ")) "STATUS"
+    }
+    catch {
+        Write-SoakLog "Git telemetry sync warning [$Phase]: $($_.Exception.Message)" "WARN"
+    }
+}
+
+function Start-SoakStatusHeartbeat {
+    if (-not $EnableGitStatusSync) { return }
+    if ($StatusIntervalMinutes -le 0) { return }
+    if (-not (Test-Path -LiteralPath $script:StatusScript)) { return }
+
+    try {
+        $loopSeconds = $StatusIntervalMinutes * 60
+        $argList = @(
+            "`"$($script:StatusScript)`"",
+            "--repo-root", "`"$RepoRoot`"",
+            "--branch", "`"$TelemetryBranch`"",
+            "--job-name", "`"$JobName`"",
+            "--session-date", "`"$($script:IstDate)`"",
+            "--phase", "RUNNING",
+            "--provider", "`"$Provider`"",
+            "--profile", "`"$Profile`"",
+            "--symbols", "`"$($script:SymbolsCsv)`"",
+            "--capital", ([string]$Capital),
+            "--soak-root", "`"$SoakRoot`"",
+            "--session-dir", "`"$($script:SessionDir)`"",
+            "--log-file", "`"$($script:CurrentLogFile)`"",
+            "--pid", ([string]$PID),
+            "--watch-pid", ([string]$PID),
+            "--loop-seconds", ([string]$loopSeconds),
+            "--note", "`"Periodic $StatusIntervalMinutes-minute heartbeat`"",
+            "--push",
+            "--best-effort"
+        )
+        if ($script:PreflightJsonPath) {
+            $argList += @("--preflight-json", "`"$($script:PreflightJsonPath)`"")
+        }
+        if ($script:StartedAtIst) {
+            $argList += @("--started-at-ist", "`"$($script:StartedAtIst)`"")
+        }
+        if ($ObservationOnly) { $argList += "--observation-only" }
+
+        $script:HeartbeatProc = Start-Process -FilePath $PythonExe -ArgumentList ($argList -join " ") -NoNewWindow -PassThru
+        Write-SoakLog "Started background Git status heartbeat every $StatusIntervalMinutes min (PID=$($script:HeartbeatProc.Id), branch=$TelemetryBranch)." "STATUS"
+    }
+    catch {
+        Write-SoakLog "Failed to start background Git status heartbeat: $($_.Exception.Message)" "WARN"
+    }
+}
+
+function Stop-SoakStatusHeartbeat {
+    if ($null -ne $script:HeartbeatProc) {
+        try {
+            if (-not $script:HeartbeatProc.HasExited) {
+                Stop-Process -Id $script:HeartbeatProc.Id -Force -ErrorAction SilentlyContinue
+            }
+        }
+        catch {
+            # Best-effort cleanup
+        }
+        finally {
+            $script:HeartbeatProc = $null
+        }
     }
 }
 
@@ -211,6 +337,8 @@ print(json.dumps({
     }
     $calInfo = $calJsonRaw | ConvertFrom-Json
     $istDate = [string]$calInfo.ist_date
+    $script:IstDate = $istDate
+    $script:StartedAtIst = [string]$calInfo.ist_now
     $script:CurrentLogFile = Join-Path $LogsDir ("soak_{0}.log" -f $istDate)
 
     Write-SoakLog "BharatAlpha Forward Soak Wrapper started. IST=$($calInfo.ist_now) Date=$istDate Provider=$Provider Profile=$Profile ObservationOnly=$ObservationOnly"
@@ -235,6 +363,10 @@ print(json.dumps({
 
     $sessionDir = Join-Path $SoakRoot $istDate
     New-Item -ItemType Directory -Path $sessionDir -Force | Out-Null
+    $script:SessionDir = $sessionDir
+    $script:PreflightJsonPath = Join-Path $sessionDir "preflight_latest.json"
+
+    Publish-SoakStatus -Phase "STARTING" -Note "Wrapper initialized; starting Stage A preflight"
 
     $runnerScript = Join-Path $RepoRoot "scripts\run_live_paper_session.py"
     $evalScript   = Join-Path $RepoRoot "scripts\evaluate_forward_paper_soak.py"
@@ -272,6 +404,12 @@ print(json.dumps({
     foreach ($line in $rawPreflightLines) {
         Write-SoakLog $line "PREFLIGHT"
     }
+    try {
+        ($rawPreflightLines -join "`n") | Set-Content -Path $script:PreflightJsonPath -Encoding UTF8
+    }
+    catch {
+        # Best-effort preflight snapshot save
+    }
     if ($preflightExit -ne 0) {
         $dryRunWeekendOnly = $false
         if ($DryRun -and -not $calInfo.is_nse_trading_day) {
@@ -291,11 +429,14 @@ print(json.dumps({
         }
         else {
             Write-SoakLog "Preflight FAILED with exit code $preflightExit. Aborting session (fail-closed)." "ERROR"
+            Publish-SoakStatus -Phase "PREFLIGHT_FAIL" -ExitCode $preflightExit -Note "Stage A preflight failed; aborted fail-closed"
+            $script:TerminalStatusPublished = $true
             exit $preflightExit
         }
     }
     else {
         Write-SoakLog "Stage A preflight PASSED."
+        Publish-SoakStatus -Phase "PREFLIGHT_PASS" -Note "Stage A preflight passed"
     }
 
     # -----------------------------------------------------------------------
@@ -307,8 +448,13 @@ print(json.dumps({
         & $PythonExe @dryArgs 2>&1 | ForEach-Object { Write-SoakLog ([string]$_) "DRYRUN" }
         $dryExit = $LASTEXITCODE
         Write-SoakLog "Dry-run finished with exit code $dryExit."
+        $dryPhase = if ($dryExit -eq 0) { "DRY_RUN_OK" } else { "DRY_RUN_FAILED" }
+        Publish-SoakStatus -Phase $dryPhase -ExitCode $dryExit -Note "Dry-run validation finished"
+        $script:TerminalStatusPublished = $true
         exit $dryExit
     }
+
+    Start-SoakStatusHeartbeat
 
     if ($ObservationOnly) {
         Write-SoakLog "Launching observation-only live-feed soak (--observation-only; NO_NEW_ENTRIES held throughout)..."
@@ -334,9 +480,18 @@ print(json.dumps({
         Write-SoakLog "Post-session evaluator exited with code $evalExit."
     }
 
+    Stop-SoakStatusHeartbeat
+    $finalPhase = if ($sessionExit -eq 0) { "COMPLETED" } else { "FAILED" }
+    Publish-SoakStatus -Phase $finalPhase -ExitCode $sessionExit -Note "Session finished (exit=$sessionExit)"
+    $script:TerminalStatusPublished = $true
+
     exit $sessionExit
 }
 finally {
+    Stop-SoakStatusHeartbeat
+    if ($EnableGitStatusSync -and -not $script:TerminalStatusPublished -and $script:SessionDir) {
+        Publish-SoakStatus -Phase "FAILED" -ExitCode 1 -Note "Wrapper exited unexpectedly before terminal status"
+    }
     if ($sleepAcquired) {
         # ALWAYS restore normal Windows sleep policy on exit or error
         [void][BharatAlphaSleepGuard]::SetThreadExecutionState([BharatAlphaSleepGuard]::ES_CONTINUOUS)

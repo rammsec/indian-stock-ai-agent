@@ -71,6 +71,15 @@ param(
     [switch]$ObservationOnly,
 
     [Parameter()]
+    [string]$TelemetryBranch = "telemetry/yoga7i-status",
+
+    [Parameter()]
+    [int]$StatusIntervalMinutes = 30,
+
+    [Parameter()]
+    [switch]$DisableGitStatusSync,
+
+    [Parameter()]
     [switch]$Unregister
 )
 
@@ -133,8 +142,16 @@ $psArgList = @(
     "-Capital", ([string]$Capital),
     "-SoakRoot", "`"$SoakRoot`"",
     "-PythonExe", "`"$PythonExe`"",
+    "-JobName", "`"$TaskName`"",
     "-RequirePreOpenWindow"
 )
+if (-not $DisableGitStatusSync) {
+    $psArgList += @(
+        "-EnableGitStatusSync",
+        "-TelemetryBranch", "`"$TelemetryBranch`"",
+        "-StatusIntervalMinutes", ([string]$StatusIntervalMinutes)
+    )
+}
 if ($ObservationOnly) {
     $psArgList += "-ObservationOnly"
 }
@@ -187,5 +204,8 @@ if ($PSCmdlet.ShouldProcess($TaskName, "Register Windows Scheduled Task")) {
     Write-Output "  Triggers (Mon-Fri): $AestTriggerLocalTime and $AedtTriggerLocalTime local time (IST 08:30-09:25 guarded)"
     Write-Output "  Duplicate protection: MultipleInstances=IgnoreNew + Python --lock-file"
     Write-Output "  WakeToRun: Enabled (ensure AC power + Windows 'Allow wake timers' are enabled)"
+    if (-not $DisableGitStatusSync) {
+        Write-Output "  Git Telemetry: Enabled (branch '$TelemetryBranch', start + every $StatusIntervalMinutes min + completion)"
+    }
     Write-Output "  Safety: LIVE_TRADING_ENABLED=False, READ_ONLY_MODE=True, zero secrets in task definition"
 }
