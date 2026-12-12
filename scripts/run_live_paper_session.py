@@ -157,6 +157,17 @@ def build_cli_parser() -> argparse.ArgumentParser:
         default=None,
         help="Optional single-instance PID lock file path to prevent duplicate runner processes",
     )
+    parser.add_argument(
+        "--council-dir",
+        type=Path,
+        default=None,
+        help="Persistent directory for UnifiedPerformanceLedger & Candle learning (default: <output-dir>/council)",
+    )
+    parser.add_argument(
+        "--disable-learning",
+        action="store_true",
+        help="Disable Candle learning bridge recording for this paper session",
+    )
     return parser
 
 
@@ -401,6 +412,8 @@ def main(argv: list[str] | None = None) -> int:
             version="1.0",
         )
 
+    resolved_council_dir = None if args.disable_learning else (args.council_dir or (args.output_dir / "council"))
+
     runner = LivePaperTradingRunner(
         adapter=adapter,
         output_dir=args.output_dir,
@@ -412,6 +425,13 @@ def main(argv: list[str] | None = None) -> int:
         ml_scorer=ml_scorer_fn,
         session_controller=session_controller,
         long_only_standing_mode=use_controller,
+        council_dir=resolved_council_dir,
+        enable_learning=not args.disable_learning,
+        record_source="OFFLINE_REPLAY" if args.provider == "offline_jsonl" else "LIVE_PAPER",
+    )
+    print(
+        json.dumps({"startup_learning_diagnostics": runner.learning_diagnostics}, default=str),
+        file=sys.stderr,
     )
 
     def _graceful_stop(signum: int, _frame: Any) -> None:

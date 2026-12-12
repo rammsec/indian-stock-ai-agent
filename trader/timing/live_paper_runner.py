@@ -62,6 +62,7 @@ from trader.timing.autonomous_session_controller import (
     AutonomousLongOnlySessionController,
     SessionStage,
 )
+from trader.timing.candle_intelligence import CandleIntelligenceEngine
 from trader.timing.candle_timing_agent import (
     AlignmentStatus,
     TimingAssessment,
@@ -297,6 +298,10 @@ class LivePaperTradingRunner:
         on_bar_evaluated: Callable[[dict[str, Any]], None] | None = None,
         session_controller: AutonomousLongOnlySessionController | None = None,
         long_only_standing_mode: bool = False,
+        candle_bridge: Any | None = None,
+        council_dir: str | Path | None = None,
+        enable_learning: bool = True,
+        record_source: str = "LIVE_PAPER",
     ) -> None:
         assert_paper_only_live_runner()
         self.adapter = adapter
@@ -306,6 +311,39 @@ class LivePaperTradingRunner:
         self.on_bar_evaluated = on_bar_evaluated
         self.session_controller = session_controller
         self.long_only_standing_mode = bool(long_only_standing_mode or (session_controller is not None))
+        self.learning_diagnostics: dict[str, Any] = {"learning_enabled": False, "startup_status": "DISABLED"}
+
+        if candle_bridge is not None:
+            self.candle_bridge = candle_bridge
+            self.learning_diagnostics = (
+                candle_bridge.diagnostics()
+                if hasattr(candle_bridge, "diagnostics")
+                else {"learning_enabled": True, "startup_status": "ENABLED_EXPLICIT"}
+            )
+        elif enable_learning:
+            try:
+                from backend.council.runtime import build_runtime_candle_bridge, resolve_default_council_dir
+
+                resolved_dir = resolve_default_council_dir(council_dir)
+                if resolved_dir is not None:
+                    self.candle_bridge, self.learning_diagnostics = build_runtime_candle_bridge(
+                        resolved_dir,
+                        default_horizon="INTRADAY_BAR",
+                        record_source=record_source,
+                        session_type="live_paper_runner",
+                    )
+                else:
+                    self.candle_bridge = None
+            except Exception as exc:
+                self.candle_bridge = None
+                self.learning_diagnostics = {
+                    "learning_enabled": False,
+                    "startup_status": "DEGRADED_DISABLED",
+                    "error": f"{type(exc).__name__}: {exc}",
+                }
+        else:
+            self.candle_bridge = None
+        self._candle_engine_for_learning = CandleIntelligenceEngine() if self.candle_bridge is not None else None
 
         # Mandatory 5-tier governed stack (NO private _open_positions or _equity_inr bypass!)
         self.portfolio = portfolio or IntradayPaperPortfolio(initial_capital=float(self.config.initial_capital_inr))
@@ -553,6 +591,22 @@ class LivePaperTradingRunner:
             atr = max(bar.close * 0.002, 0.5)
 
         mtf_5m_trend = evaluate_causal_5m_mtf_trend(df)
+
+        # Independent Candle Intelligence recording BEFORE Central/AUTO direction resolution (fault-isolated)
+        if self.candle_bridge is not None and self._candle_engine_for_learning is not None and len(df) >= 20:
+            try:
+                ind_report = self._candle_engine_for_learning.analyze(
+                    symbol=sym,
+                    as_of_ist=ts_close,
+                    bars_primary=df[["timestamp", "open", "high", "low", "close", "volume"]],
+                    primary_timeframe="1m",
+                )
+                self.candle_bridge.make_pre_central_hook(
+                    horizon="INTRADAY_BAR",
+                    session_type="live_paper_runner",
+                )(ind_report)
+            except Exception:
+                pass  # Fault-isolated: never disrupt paper trading execution or safety gates
 
         # Decision 3: Explicit Central instruction takes precedence over AUTO regime mode.
         has_explicit_central = (sym in self._explicit_central_scopes) or ("*" in self._explicit_central_scopes)
