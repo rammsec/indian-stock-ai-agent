@@ -113,6 +113,31 @@ ADAPTER_SHUTDOWN_IST: Final[time] = time(15, 31)
 DEFAULT_EOD_MAX_OBSERVATION_AGE_SECONDS: Final[float] = 5.0
 PAPER_SIMULATION_SOURCE_NOTE: Final[str] = "PAPER_SIMULATION_LAST_OBSERVED_MARKET_DATA"
 RECONCILIATION_SCHEMA_VERSION: Final[str] = "bharatalpha_eod_reconciliation_v1"
+ALLOWED_RECONCILIATION_TOP_LEVEL_FIELDS: Final[frozenset[str]] = frozenset(
+    {
+        "schema_version",
+        "operator_id",
+        "reconciled_at_ist",
+        "reason",
+        "positions",
+    }
+)
+ALLOWED_RECONCILIATION_POSITION_FIELDS: Final[frozenset[str]] = frozenset(
+    {
+        "symbol",
+        "quantity",
+        "resolution_decision",
+    }
+)
+# Explicit allowlist of operator attestation decisions (never implies a fabricated fill or exchange close)
+ALLOWED_RECONCILIATION_DECISIONS: Final[frozenset[str]] = frozenset(
+    {
+        "MANUAL_AUDIT_ACKNOWLEDGED",
+        "CONFIRMED_PAPER_CARRY_CLEARED",
+        "OPERATOR_ACCEPTED_UNRESOLVED_EXPOSURE",
+        "DEFERRED_FOR_MANUAL_REVIEW",
+    }
+)
 
 
 @dataclass(frozen=True)
@@ -529,12 +554,60 @@ class LivePaperTradingRunner:
 
         self._startup_unresolved_positions = unresolved
 
+    def _archive_unresolved_checkpoint(self, ckpt_path: Path, archived_ckpt_path: Path) -> None:
+        """Atomically archive the original unresolved checkpoint without modifying the original."""
+        archived_ckpt_path.parent.mkdir(parents=True, exist_ok=True)
+        tmp_path = archived_ckpt_path.parent / f".{archived_ckpt_path.name}.{os.getpid()}.tmp"
+        try:
+            raw_bytes = ckpt_path.read_bytes()
+            tmp_path.write_bytes(raw_bytes)
+            os.replace(tmp_path, archived_ckpt_path)
+        except Exception as exc:
+            try:
+                if tmp_path.exists():
+                    tmp_path.unlink()
+            except OSError:
+                pass
+            raise UnresolvedEODPositionError(
+                f"RECONCILIATION_ARCHIVE_FAILED: Could not archive original checkpoint ({type(exc).__name__})."
+            ) from exc
+
+    def _append_reconciliation_audit(self, audit_log: Path, audit_entry: dict[str, Any]) -> None:
+        """Atomically append an auditable reconciliation record (fail closed on write error)."""
+        audit_log.parent.mkdir(parents=True, exist_ok=True)
+        tmp_path = audit_log.parent / f".{audit_log.name}.{os.getpid()}.tmp"
+        try:
+            existing = audit_log.read_text(encoding="utf-8") if audit_log.exists() else ""
+            if existing and not existing.endswith("\n"):
+                existing += "\n"
+            tmp_path.write_text(existing + json.dumps(audit_entry) + "\n", encoding="utf-8")
+            os.replace(tmp_path, audit_log)
+        except Exception as exc:
+            try:
+                if tmp_path.exists():
+                    tmp_path.unlink()
+            except OSError:
+                pass
+            raise UnresolvedEODPositionError(
+                f"RECONCILIATION_AUDIT_PERSISTENCE_FAILED: Could not persist audit record ({type(exc).__name__})."
+            ) from exc
+
     def _validate_and_record_reconciliation(self) -> dict[str, Any]:
         """Validate an explicit, auditable operator reconciliation record for all unresolved positions.
 
-        Never creates a fabricated exit price or paper fill. Preserves the original unresolved
-        checkpoint in an immutable archive copy and appends an audit record.
+        Enforces:
+        - Strict top-level and per-position field allowlists (zero unexpected or price/fill fields).
+        - Exact integer quantities (rejects bool, float, NaN, Infinity, strings, <= 0).
+        - Exact canonical uppercase symbol set equality (rejects missing, extra, duplicate, lowercase).
+        - Offset-aware ISO-8601 timestamp (rejects naive timestamps).
+        - Explicit allowlist of operator attestation decisions.
+        - Atomic archive copy and atomic audit persistence (original checkpoint preserved on failure).
         """
+        if self._reconciliation_audit_entry is not None:
+            raise UnresolvedEODPositionError(
+                "RECONCILIATION_ALREADY_COMPLETED: Reconciliation was already processed for this runner instance."
+            )
+
         if self._reconciliation_record_input is None:
             unresolved_syms = [
                 f"{p.get('symbol', 'UNKNOWN')}({p.get('quantity', '?')})"
@@ -563,28 +636,44 @@ class LivePaperTradingRunner:
 
         if not isinstance(rec, dict):
             raise UnresolvedEODPositionError("RECONCILIATION_INVALID: Record must be a JSON object.")
+
+        # 3.1 Strict top-level allowlist
+        extra_top = sorted(set(rec.keys()) - ALLOWED_RECONCILIATION_TOP_LEVEL_FIELDS)
+        if extra_top:
+            raise UnresolvedEODPositionError(
+                f"RECONCILIATION_INVALID: Unexpected top-level field(s) rejected: {', '.join(extra_top)}."
+            )
+
         if rec.get("schema_version") != RECONCILIATION_SCHEMA_VERSION:
             raise UnresolvedEODPositionError(
                 f"RECONCILIATION_INVALID: schema_version must be {RECONCILIATION_SCHEMA_VERSION!r}."
             )
 
-        operator_id = str(rec.get("operator_id", "")).strip()
-        if not operator_id:
+        raw_op = rec.get("operator_id")
+        if not isinstance(raw_op, str) or not raw_op.strip():
             raise UnresolvedEODPositionError("RECONCILIATION_INVALID: Non-empty operator_id is required.")
+        operator_id = raw_op.strip()
 
-        reconciled_at_raw = str(rec.get("reconciled_at_ist", "")).strip()
-        if not reconciled_at_raw:
+        # 3.4 Offset-aware ISO-8601 timestamp validation (rejects naive timestamps)
+        raw_ts = rec.get("reconciled_at_ist")
+        if not isinstance(raw_ts, str) or not raw_ts.strip():
             raise UnresolvedEODPositionError("RECONCILIATION_INVALID: reconciled_at_ist timestamp is required.")
+        reconciled_at_raw = raw_ts.strip()
         try:
-            datetime.fromisoformat(reconciled_at_raw)
+            parsed_ts = datetime.fromisoformat(reconciled_at_raw)
         except ValueError as exc:
             raise UnresolvedEODPositionError(
                 "RECONCILIATION_INVALID: reconciled_at_ist must be a valid ISO-8601 timestamp."
             ) from exc
+        if parsed_ts.tzinfo is None or parsed_ts.utcoffset() is None:
+            raise UnresolvedEODPositionError(
+                "RECONCILIATION_INVALID: reconciled_at_ist must include an explicit timezone offset (naive timestamp rejected)."
+            )
 
-        reason = str(rec.get("reason", "")).strip()
-        if not reason:
+        raw_reason = rec.get("reason")
+        if not isinstance(raw_reason, str) or not raw_reason.strip():
             raise UnresolvedEODPositionError("RECONCILIATION_INVALID: Non-empty reason is required.")
+        reason = raw_reason.strip()
 
         rec_positions = rec.get("positions")
         if not isinstance(rec_positions, list) or not rec_positions:
@@ -596,35 +685,48 @@ class LivePaperTradingRunner:
         for entry in rec_positions:
             if not isinstance(entry, dict):
                 raise UnresolvedEODPositionError("RECONCILIATION_INVALID: Each position entry must be an object.")
-            sym = str(entry.get("symbol", "")).strip().upper()
-            if not sym:
+
+            # 3.1 Strict per-position allowlist (rejects fabricated_exit_price, synthetic_fill_price, or ANY extra field)
+            extra_pos = sorted(set(entry.keys()) - ALLOWED_RECONCILIATION_POSITION_FIELDS)
+            if extra_pos:
+                raise UnresolvedEODPositionError(
+                    f"RECONCILIATION_INVALID: Unexpected position field(s) rejected: {', '.join(extra_pos)}."
+                )
+
+            # 3.3 Canonical uppercase symbol check
+            raw_sym = entry.get("symbol")
+            if not isinstance(raw_sym, str) or not raw_sym.strip():
                 raise UnresolvedEODPositionError("RECONCILIATION_INVALID: Position entry missing symbol.")
+            if raw_sym != raw_sym.strip().upper():
+                raise UnresolvedEODPositionError(
+                    f"RECONCILIATION_INVALID: Symbol {raw_sym!r} must be canonical uppercase with no surrounding whitespace."
+                )
+            sym = raw_sym
             if sym in provided_by_sym:
                 raise UnresolvedEODPositionError(f"RECONCILIATION_INVALID: Duplicate reconciliation entry for {sym}.")
-            try:
-                qty = int(entry.get("quantity"))
-            except (TypeError, ValueError) as exc:
+
+            # 3.2 Exact integer quantity check (rejects bool, float, NaN, Infinity, strings, <= 0)
+            raw_qty = entry.get("quantity")
+            if isinstance(raw_qty, bool) or not isinstance(raw_qty, int):
                 raise UnresolvedEODPositionError(
-                    f"RECONCILIATION_INVALID: Invalid quantity for {sym}."
-                ) from exc
-            if qty <= 0:
+                    f"RECONCILIATION_INVALID: Quantity for {sym} must be an exact positive integer (got {type(raw_qty).__name__})."
+                )
+            if raw_qty <= 0:
                 raise UnresolvedEODPositionError(
                     f"RECONCILIATION_INVALID: Quantity for {sym} must be > 0."
                 )
-            decision = str(entry.get("resolution_decision", "")).strip()
-            if not decision:
+
+            # 3.5 Explicit resolution_decision allowlist
+            raw_decision = entry.get("resolution_decision")
+            if not isinstance(raw_decision, str) or raw_decision not in ALLOWED_RECONCILIATION_DECISIONS:
                 raise UnresolvedEODPositionError(
-                    f"RECONCILIATION_INVALID: Non-empty resolution_decision is required for {sym}."
+                    f"RECONCILIATION_INVALID: Unsupported resolution_decision {raw_decision!r} for {sym}."
                 )
-            # Reject any attempt to inject a fabricated paper fill or synthetic exit price
-            if "fabricated_exit_price" in entry or "synthetic_fill_price" in entry:
-                raise UnresolvedEODPositionError(
-                    f"RECONCILIATION_INVALID: Fabricated exit/fill prices are prohibited ({sym})."
-                )
+
             provided_by_sym[sym] = {
                 "symbol": sym,
-                "quantity": qty,
-                "resolution_decision": decision,
+                "quantity": raw_qty,
+                "resolution_decision": raw_decision,
             }
 
         expected_by_sym: dict[str, int] = {}
@@ -633,10 +735,17 @@ class LivePaperTradingRunner:
             qty = int(upos.get("quantity", 0) or 0)
             expected_by_sym[sym] = qty
 
+        # 3.3 Exact symbol set equality (reject both missing and unexpected extra symbols)
         missing_syms = sorted(set(expected_by_sym.keys()) - set(provided_by_sym.keys()))
         if missing_syms:
             raise UnresolvedEODPositionError(
                 f"RECONCILIATION_INCOMPLETE: Missing reconciliation for unresolved symbol(s): {', '.join(missing_syms)}."
+            )
+
+        unexpected_syms = sorted(set(provided_by_sym.keys()) - set(expected_by_sym.keys()))
+        if unexpected_syms:
+            raise UnresolvedEODPositionError(
+                f"RECONCILIATION_UNEXPECTED_SYMBOL: Unexpected symbol(s) not in unresolved checkpoint: {', '.join(unexpected_syms)}."
             )
 
         for sym, expected_qty in expected_by_sym.items():
@@ -646,14 +755,13 @@ class LivePaperTradingRunner:
                     f"RECONCILIATION_MISMATCH: Quantity mismatch for {sym} (expected {expected_qty}, got {got_qty})."
                 )
 
-        # Preserve original unresolved checkpoint untouched in an immutable archive copy
+        # 3.6 Atomic archive copy + atomic audit persistence (original checkpoint preserved untouched on failure)
         ckpt_path = self._checkpoint_path()
         archive_dir = ckpt_path.parent / "reconciled_checkpoints"
-        archive_dir.mkdir(parents=True, exist_ok=True)
         stamp = self._now_ist().strftime("%Y%m%d_%H%M%S_%f")
         archived_ckpt_path = archive_dir / f"session_checkpoint_{stamp}.json"
         if ckpt_path.exists():
-            shutil.copy2(ckpt_path, archived_ckpt_path)
+            self._archive_unresolved_checkpoint(ckpt_path, archived_ckpt_path)
 
         audit_entry: dict[str, Any] = {
             "schema_version": RECONCILIATION_SCHEMA_VERSION,
@@ -662,13 +770,15 @@ class LivePaperTradingRunner:
             "recorded_at_ist": self._now_ist().isoformat(),
             "reason": reason,
             "reconciliation_outcome": "ACCEPTED_NO_FABRICATED_FILL",
+            "expected_positions": [
+                {"symbol": s, "quantity": expected_by_sym[s]} for s in sorted(expected_by_sym.keys())
+            ],
             "positions": [provided_by_sym[s] for s in sorted(expected_by_sym.keys())],
             "original_checkpoint_path": str(ckpt_path),
             "original_checkpoint_archive_path": str(archived_ckpt_path),
         }
         audit_log = ckpt_path.parent / "reconciliation_audit.jsonl"
-        with audit_log.open("a", encoding="utf-8") as fh:
-            fh.write(json.dumps(audit_entry) + "\n")
+        self._append_reconciliation_audit(audit_log, audit_entry)
 
         self._reconciliation_audit_entry = audit_entry
         return audit_entry
