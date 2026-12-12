@@ -150,6 +150,97 @@ def _grade_prediction(
     }
 
 
+_BREAKOUT_TOKENS = frozenset(
+    {
+        "BREAKOUT_HIGH",
+        "BREAKDOWN_LOW",
+        "BULLISH_BREAKOUT",
+        "BEARISH_BREAKDOWN",
+        "ORB_BULLISH_BREAKOUT",
+        "ORB_BEARISH_BREAKDOWN",
+        "BULL_FLAG_BREAKOUT",
+        "BEAR_FLAG_BREAKDOWN",
+        "TRIANGLE_BREAKOUT",
+        "TRIANGLE_BREAKDOWN",
+    }
+)
+_REVERSAL_TOKENS = frozenset(
+    {
+        "HAMMER",
+        "SHOOTING_STAR",
+        "BULLISH_ENGULFING",
+        "BEARISH_ENGULFING",
+        "BULLISH_PIN_BAR",
+        "BEARISH_PIN_BAR",
+        "BULLISH_REVERSAL",
+        "BEARISH_REVERSAL",
+        "VWAP_RECLAIM",
+        "VWAP_REJECTION",
+    }
+)
+
+
+def _evaluate_candle_trade_diagnostics(
+    pred: AgentPredictionRecord,
+    window: pd.DataFrame,
+    is_correct: Optional[bool],
+) -> dict[str, Optional[bool]]:
+    """Compute stop-loss hit/effectiveness, target hit, false breakout, and failed reversal."""
+    feats = pred.features_and_indicators or {}
+    sl = feats.get("stop_loss")
+    tp = feats.get("target_price")
+    highs = window["high"].astype(float)
+    lows = window["low"].astype(float)
+    max_high = float(highs.max())
+    min_low = float(lows.min())
+    exit_close = float(window.iloc[-1]["close"])
+
+    sl_hit: Optional[bool] = None
+    tp_hit: Optional[bool] = None
+    sl_effective: Optional[bool] = None
+
+    if isinstance(sl, (int, float)) and not isinstance(sl, bool) and float(sl) > 0:
+        sl_f = float(sl)
+        if pred.direction == "BULLISH":
+            sl_hit = min_low <= sl_f
+            if sl_hit:
+                # Stop-loss was effective if close or further low stayed below stop
+                sl_effective = exit_close < sl_f
+        elif pred.direction == "BEARISH":
+            sl_hit = max_high >= sl_f
+            if sl_hit:
+                sl_effective = exit_close > sl_f
+
+    if isinstance(tp, (int, float)) and not isinstance(tp, bool) and float(tp) > 0:
+        tp_f = float(tp)
+        if pred.direction == "BULLISH":
+            tp_hit = max_high >= tp_f
+        elif pred.direction == "BEARISH":
+            tp_hit = min_low <= tp_f
+
+    tags = set()
+    for key in ("patterns", "structural_events"):
+        vals = feats.get(key)
+        if isinstance(vals, (list, tuple)):
+            tags.update(str(v).upper() for v in vals)
+
+    false_breakout: Optional[bool] = None
+    if tags & _BREAKOUT_TOKENS and is_correct is not None:
+        false_breakout = (is_correct is False) or (sl_hit is True)
+
+    failed_reversal: Optional[bool] = None
+    if tags & _REVERSAL_TOKENS and is_correct is not None:
+        failed_reversal = (is_correct is False) or (sl_hit is True)
+
+    return {
+        "stop_loss_hit": sl_hit,
+        "target_hit": tp_hit,
+        "stop_loss_effective": sl_effective,
+        "false_breakout": false_breakout,
+        "failed_reversal": failed_reversal,
+    }
+
+
 def settle_daily_predictions(
     ledger: UnifiedPerformanceLedger,
     equities_df: pd.DataFrame,
@@ -230,6 +321,7 @@ def settle_daily_predictions(
             pred.direction, entry_open, window["high"].astype(float), window["low"].astype(float)
         )
         graded = _grade_prediction(pred, raw_return_pct, roundtrip_cost_pct)
+        diag = _evaluate_candle_trade_diagnostics(pred, window, graded["is_correct"])
 
         cdec = decision_map.get(pred.prediction_id)
         outcome = AgentOutcomeRecord(
@@ -259,6 +351,11 @@ def settle_daily_predictions(
             data_references=data_references,
             council_decision_id=cdec.decision_id if cdec else None,
             council_decision=cdec.action if cdec else None,
+            stop_loss_hit=diag["stop_loss_hit"],
+            target_hit=diag["target_hit"],
+            stop_loss_effective=diag["stop_loss_effective"],
+            false_breakout=diag["false_breakout"],
+            failed_reversal=diag["failed_reversal"],
             outcome_status="MATURED",
         )
         stored, inserted = ledger.record_outcome(outcome, sync_parquet=False)
@@ -333,6 +430,7 @@ def settle_intraday_prediction(
         avoided_loss_threshold_pct=0.25,
         missed_opp_threshold_pct=0.50,
     )
+    diag = _evaluate_candle_trade_diagnostics(prediction, window, graded["is_correct"])
 
     outcome = AgentOutcomeRecord(
         prediction_id=prediction.prediction_id,
@@ -361,6 +459,11 @@ def settle_intraday_prediction(
         data_references=data_references,
         council_decision_id=council_decision.decision_id if council_decision else None,
         council_decision=council_decision.action if council_decision else None,
+        stop_loss_hit=diag["stop_loss_hit"],
+        target_hit=diag["target_hit"],
+        stop_loss_effective=diag["stop_loss_effective"],
+        false_breakout=diag["false_breakout"],
+        failed_reversal=diag["failed_reversal"],
         outcome_status="MATURED",
     )
     stored, inserted = ledger.record_outcome(outcome, sync_parquet=True)
