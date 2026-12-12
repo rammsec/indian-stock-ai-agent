@@ -235,6 +235,52 @@ class UpstoxAuthClient:
 
         if status_code in (401, 403):
             err_code = _extract_upstox_error_code(payload) or f"HTTP_{status_code}"
+            if err_code == "UDAPI1221":
+                # Upstox read-only Analytics Tokens are scoped to market-data endpoints and
+                # return UDAPI1221 on /v2/user/profile. Validate via V3 WS authorize instead.
+                try:
+                    self.authorize_market_data_feed_v3()
+                except UpstoxTokenExpiredError as exc:
+                    status = UpstoxAuthStatus(
+                        authenticated=False,
+                        checked_at_ist=now_ist,
+                        error_code=err_code,
+                        message=str(exc),
+                    )
+                    if raise_on_failure:
+                        raise
+                    return status
+                except UpstoxAuthError as exc:
+                    status = UpstoxAuthStatus(
+                        authenticated=False,
+                        checked_at_ist=now_ist,
+                        error_code=err_code,
+                        message=str(exc),
+                    )
+                    if raise_on_failure:
+                        raise
+                    return status
+
+                status = UpstoxAuthStatus(
+                    authenticated=True,
+                    checked_at_ist=now_ist,
+                    user_id_masked="ANALYTICS_TOKEN",
+                    exchanges=("NSE",),
+                    is_active=True,
+                    message="Upstox analytics token validated via /v3/feed/market-data-feed/authorize.",
+                )
+                log_structured_event(
+                    self.logger,
+                    logging.INFO,
+                    "upstox_auth_validated",
+                    secrets=creds.secret_values,
+                    user_id_masked=status.user_id_masked,
+                    exchanges=list(status.exchanges),
+                    is_active=status.is_active,
+                    auth_mode="analytics_ws_authorize_fallback",
+                )
+                return status
+
             msg = (
                 "Upstox access token is invalid or expired. Upstox access tokens expire daily "
                 "and must be rotated manually via GitHub repository secrets (UPSTOX_ACCESS_TOKEN) "

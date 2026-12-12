@@ -22,7 +22,7 @@
 [CmdletBinding()]
 param(
     [Parameter()]
-    [string]$RepoRoot = (Resolve-Path (Join-Path $PSScriptRoot "..\..")).Path,
+    [string]$RepoRoot = "",
 
     [Parameter()]
     [ValidateSet("zerodha", "angel_one", "upstox")]
@@ -45,7 +45,7 @@ param(
     [string]$SoakRoot = "",
 
     [Parameter()]
-    [string]$PythonExe = "python",
+    [string]$PythonExe = "",
 
     [Parameter()]
     [string]$LockFile = "",
@@ -74,6 +74,26 @@ param(
 
 Set-StrictMode -Version Latest
 $ErrorActionPreference = "Stop"
+
+# Resolve RepoRoot and default PythonExe after param() so Windows PowerShell 5.1 ($PSScriptRoot) works reliably
+if ([string]::IsNullOrWhiteSpace($RepoRoot)) {
+    $RepoRoot = (Resolve-Path (Join-Path $PSScriptRoot "..\..")).Path
+}
+if ([string]::IsNullOrWhiteSpace($PythonExe)) {
+    $venvPython = Join-Path $RepoRoot ".venv\Scripts\python.exe"
+    if (Test-Path -LiteralPath $venvPython) {
+        $PythonExe = $venvPython
+    }
+    else {
+        $PythonExe = "python"
+    }
+}
+
+# Enforce paper-only / read-only environment invariants in this process
+[Environment]::SetEnvironmentVariable("TRADING_MODE", "PAPER", "Process")
+[Environment]::SetEnvironmentVariable("LIVE_ORDERS_ENABLED", "false", "Process")
+
+$script:CurrentLogFile = $null
 
 # Normalize $Symbols so both PowerShell array syntax and comma-separated CLI strings (-Symbols RELIANCE,TCS,ITC) work identically
 $Symbols = @(
@@ -178,14 +198,14 @@ today = now_ist.date()
 trading_day = is_nse_trading_day(today)
 in_preopen_window = time(8, 30) <= now_ist.time() <= time(9, 25)
 print(json.dumps({
-    "ist_now": now_ist.isoformat(),
-    "ist_date": today.isoformat(),
-    "is_nse_trading_day": trading_day,
-    "in_preopen_window": in_preopen_window
+    'ist_now': now_ist.isoformat(),
+    'ist_date': today.isoformat(),
+    'is_nse_trading_day': trading_day,
+    'in_preopen_window': in_preopen_window
 }))
 "@
 
-    $calJsonRaw = & $PythonExe -c $pyCalendarCheck
+    $calJsonRaw = $pyCalendarCheck | & $PythonExe -
     if ($LASTEXITCODE -ne 0) {
         throw "Python Asia/Kolkata calendar check failed (exit code $LASTEXITCODE)."
     }
@@ -247,13 +267,36 @@ print(json.dumps({
     # -----------------------------------------------------------------------
     Write-SoakLog "Running Stage A preflight check (--preflight-only)..."
     $preflightArgs = $baseArgs + @("--preflight-only")
-    & $PythonExe @preflightArgs 2>&1 | ForEach-Object { Write-SoakLog ([string]$_) "PREFLIGHT" }
+    $rawPreflightLines = @(& $PythonExe @preflightArgs 2>&1 | ForEach-Object { [string]$_ })
     $preflightExit = $LASTEXITCODE
-    if ($preflightExit -ne 0) {
-        Write-SoakLog "Preflight FAILED with exit code $preflightExit. Aborting session (fail-closed)." "ERROR"
-        exit $preflightExit
+    foreach ($line in $rawPreflightLines) {
+        Write-SoakLog $line "PREFLIGHT"
     }
-    Write-SoakLog "Stage A preflight PASSED."
+    if ($preflightExit -ne 0) {
+        $dryRunWeekendOnly = $false
+        if ($DryRun -and -not $calInfo.is_nse_trading_day) {
+            try {
+                $pfObj = ($rawPreflightLines -join "`n") | ConvertFrom-Json
+                $reasons = @($pfObj.failure_reasons)
+                if ($reasons.Count -eq 1 -and $reasons[0] -eq "PREFLIGHT_FAILED:nse_trading_day") {
+                    $dryRunWeekendOnly = $true
+                }
+            }
+            catch {
+                $dryRunWeekendOnly = $false
+            }
+        }
+        if ($dryRunWeekendOnly) {
+            Write-SoakLog "Stage A preflight: all non-calendar checks PASSED; only nse_trading_day=false on weekend/holiday ($istDate). Continuing to --dry-run." "WARN"
+        }
+        else {
+            Write-SoakLog "Preflight FAILED with exit code $preflightExit. Aborting session (fail-closed)." "ERROR"
+            exit $preflightExit
+        }
+    }
+    else {
+        Write-SoakLog "Stage A preflight PASSED."
+    }
 
     # -----------------------------------------------------------------------
     # 5. Stage B-E: Dry-Run, Observation-Only Soak, OR Autonomous Long-Only

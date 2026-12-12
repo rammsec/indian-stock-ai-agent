@@ -36,7 +36,7 @@ param(
     [string]$TaskName = "BharatAlpha-ForwardPaperSoak-LongOnly",
 
     [Parameter()]
-    [string]$RepoRoot = (Resolve-Path (Join-Path $PSScriptRoot "..\..")).Path,
+    [string]$RepoRoot = "",
 
     [Parameter()]
     [ValidateSet("zerodha", "angel_one", "upstox")]
@@ -59,7 +59,7 @@ param(
     [string]$SoakRoot = "",
 
     [Parameter()]
-    [string]$PythonExe = "python",
+    [string]$PythonExe = "",
 
     [Parameter()]
     [string]$AestTriggerLocalTime = "13:20",
@@ -76,6 +76,20 @@ param(
 
 Set-StrictMode -Version Latest
 $ErrorActionPreference = "Stop"
+
+# Resolve RepoRoot and default PythonExe after param() so Windows PowerShell 5.1 ($PSScriptRoot) works reliably
+if ([string]::IsNullOrWhiteSpace($RepoRoot)) {
+    $RepoRoot = (Resolve-Path (Join-Path $PSScriptRoot "..\..")).Path
+}
+if ([string]::IsNullOrWhiteSpace($PythonExe)) {
+    $venvPython = Join-Path $RepoRoot ".venv\Scripts\python.exe"
+    if (Test-Path -LiteralPath $venvPython) {
+        $PythonExe = $venvPython
+    }
+    else {
+        $PythonExe = "python"
+    }
+}
 
 if ($Unregister) {
     if ($PSCmdlet.ShouldProcess($TaskName, "Unregister Windows Scheduled Task")) {

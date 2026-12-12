@@ -398,6 +398,37 @@ def test_auth_server_failure() -> None:
         client.validate_token(raise_on_failure=True)
 
 
+def test_auth_analytics_token_udapi1221_fallback() -> None:
+    creds = UpstoxCredentials(api_key="k1234", api_secret="s1234", access_token="analytics_tok_valid")
+
+    def fake_analytics_ok(url: str, headers: dict[str, str], timeout: float) -> tuple[int, dict[str, Any]]:
+        if url.endswith("/v2/user/profile"):
+            return 401, {"status": "error", "errors": [{"errorCode": "UDAPI1221", "message": "Not allowed"}]}
+        if url.endswith("/v3/feed/market-data-feed/authorize"):
+            return 200, {
+                "status": "success",
+                "data": {
+                    "authorized_redirect_uri": "wss://wsfeeder-api.upstox.com/market-data-feeder/v3/upstox-developer-api/feeds?requestId=1&code=abc"
+                },
+            }
+        raise AssertionError(f"Unexpected URL: {url}")
+
+    client = UpstoxAuthClient(credentials=creds, http_get_fn=fake_analytics_ok)
+    status = client.validate_token(raise_on_failure=True)
+    assert status.authenticated is True
+    assert status.user_id_masked == "ANALYTICS_TOKEN"
+    assert "NSE" in status.exchanges
+
+    def fake_analytics_both_401(url: str, headers: dict[str, str], timeout: float) -> tuple[int, dict[str, Any]]:
+        return 401, {"status": "error", "errors": [{"errorCode": "UDAPI1221", "message": "Invalid"}]}
+
+    bad_client = UpstoxAuthClient(credentials=creds, http_get_fn=fake_analytics_both_401)
+    with pytest.raises(UpstoxTokenExpiredError):
+        bad_client.validate_token(raise_on_failure=True)
+    bad_status = bad_client.validate_token(raise_on_failure=False)
+    assert bad_status.authenticated is False
+
+
 # ---------------------------------------------------------------------------
 # 3. Official NSE Instrument Master Resolution
 # ---------------------------------------------------------------------------
