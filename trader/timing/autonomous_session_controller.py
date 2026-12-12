@@ -726,6 +726,10 @@ class AutonomousLongOnlySessionController:
         portfolio: IntradayPaperPortfolio,
         executed_signal_keys: set[str],
         trade_count: int,
+        *,
+        unresolved_eod_positions: list[dict[str, Any]] | None = None,
+        eod_square_off_status: str | None = None,
+        eod_watchdog_triggered_at_ist: str | None = None,
     ) -> Path:
         """Atomically persist session checkpoint via `os.replace` for restart recovery."""
         self.output_dir.mkdir(parents=True, exist_ok=True)
@@ -745,7 +749,7 @@ class AutonomousLongOnlySessionController:
                 }
 
         payload: dict[str, Any] = {
-            "schema_version": "autonomous_long_only_checkpoint_v1",
+            "schema_version": "autonomous_long_only_checkpoint_v2",
             "session_date": self.session_date.isoformat(),
             "provider": self.provider,
             "stage": self.stage.value,
@@ -756,14 +760,17 @@ class AutonomousLongOnlySessionController:
             "cash_inr": round(float(portfolio.cash), 2),
             "executed_signal_keys": sorted(str(k) for k in executed_signal_keys),
             "open_positions": open_positions,
+            "unresolved_eod_positions": list(unresolved_eod_positions or []),
+            "eod_square_off_status": eod_square_off_status,
+            "eod_watchdog_triggered_at_ist": eod_watchdog_triggered_at_ist,
             "saved_at_ist": datetime.now(IST_TZ).isoformat(),
         }
         tmp_path.write_text(json.dumps(payload, indent=2), encoding="utf-8")
         os.replace(tmp_path, target_path)
         return target_path
 
-    def load_checkpoint(self) -> dict[str, Any] | None:
-        """Load today's checkpoint if present and matching `self.session_date`."""
+    def load_latest_checkpoint(self) -> dict[str, Any] | None:
+        """Load the latest persisted checkpoint regardless of session date (for unresolved-exposure recovery)."""
         target_path = self.output_dir / "session_checkpoint.json"
         if not target_path.exists():
             return None
@@ -772,6 +779,13 @@ class AutonomousLongOnlySessionController:
         except (OSError, json.JSONDecodeError):
             return None
         if not isinstance(data, dict):
+            return None
+        return data
+
+    def load_checkpoint(self) -> dict[str, Any] | None:
+        """Load today's checkpoint if present and matching `self.session_date`."""
+        data = self.load_latest_checkpoint()
+        if data is None:
             return None
         if data.get("session_date") != self.session_date.isoformat():
             return None

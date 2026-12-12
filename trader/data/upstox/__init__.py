@@ -49,6 +49,7 @@ from .proto_decoder import (
 from .safety import (
     ALLOWED_UPSTOX_WSS_HOSTS,
     ALLOWED_WSS_EXACT_PATHS,
+    ALLOWED_WSS_HOST_PATHS,
     LIVE_ORDERS_ENABLED,
     LIVE_TRADING_ENABLED,
     READ_ONLY_MODE,
@@ -64,6 +65,7 @@ from .safety import (
 __all__ = [
     "ALLOWED_UPSTOX_WSS_HOSTS",
     "ALLOWED_WSS_EXACT_PATHS",
+    "ALLOWED_WSS_HOST_PATHS",
     "BHARATALPHA_INITIAL_UNIVERSE",
     "ConnectionStatusLiteral",
     "DEFAULT_UPSTOX_TIMEFRAMES",

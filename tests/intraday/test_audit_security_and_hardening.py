@@ -592,19 +592,176 @@ def test_collector_fails_closed_immediately_on_safety_violation() -> None:
     assert collector.metrics.connect_attempts == 1
 
 
-def test_item8_disconnect_before_1515_squareoff_readiness_gap(tmp_path: Path) -> None:
-    """Item 8 evidence test: verify current runner behavior when feed disconnects at 15:14 IST.
+# ---------------------------------------------------------------------------
+# 9. Section 2.3 — Security Scanner Fail-Closed Exit Codes & Status Fields
+# ---------------------------------------------------------------------------
 
-    Confirms:
-    1. EOD_SQUARE_OFF (15:15 IST) is NOT triggered independently of WebSocket ticks/1m bar close.
-    2. When the stream terminates before 15:15 IST with an open paper position, the `finally`
-       block closes the position via `SESSION_SHUTDOWN_SQUARE_OFF` using the last known bar/entry
-       price (NOT a live 15:15 fill).
-    This documents the outstanding P1 readiness gap requiring an independent 15:15 watchdog.
-    """
 
-    class _DisconnectBefore1515Adapter(ReadOnlyTickAdapter):
-        provider_name = "offline_replay"
+@pytest.mark.parametrize(
+    ("broker_count", "unclassified_count", "expected_rc", "expected_passed", "expected_status"),
+    [
+        (0, 0, 0, True, "PASS"),
+        (0, 1, 2, False, "FAIL_UNCLASSIFIED_FINDINGS"),
+        (1, 0, 2, False, "FAIL_BROKER_ORDER_ROUTING"),
+        (1, 2, 2, False, "FAIL_MULTIPLE"),
+    ],
+)
+def test_p1_scanner_fail_closed_exit_codes_and_audit_status(
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+    broker_count: int,
+    unclassified_count: int,
+    expected_rc: int,
+    expected_passed: bool,
+    expected_status: str,
+) -> None:
+    import scripts.audit_order_routing_security as scanner
+
+    fake_report = {
+        "schema_version": "bharatalpha_order_routing_audit_v1",
+        "audit_passed": expected_passed,
+        "audit_status": expected_status,
+        "scan_directories": ["trader", "backend", "scripts"],
+        "files_scanned": 10,
+        "broker_order_routing_count": broker_count,
+        "unclassified_review_required_count": unclassified_count,
+        "legitimate_non_trading_count": 0,
+        "limitations": "Static AST scan limitation notice.",
+        "broker_order_routing_findings": [{"category": "MOCK"}] * broker_count,
+        "unclassified_findings": [{"category": "MOCK"}] * unclassified_count,
+        "legitimate_non_trading_findings": [],
+    }
+    monkeypatch.setattr(scanner, "scan_repository", lambda _root: fake_report)
+    out_file = tmp_path / "audit_out.json"
+    rc = scanner.main(["--out", str(out_file)])
+    assert rc == expected_rc
+    loaded = json.loads(out_file.read_text(encoding="utf-8"))
+    assert loaded["audit_passed"] is expected_passed
+    assert loaded["audit_status"] == expected_status
+
+
+def test_p1_scanner_real_temp_repo_unclassified_and_broker_fail_closed(tmp_path: Path) -> None:
+    import scripts.audit_order_routing_security as scanner
+
+    (tmp_path / "trader").mkdir()
+    (tmp_path / "backend").mkdir()
+    (tmp_path / "scripts").mkdir()
+
+    # Clean temp repo -> PASS
+    (tmp_path / "trader" / "clean.py").write_text("x = 1\n", encoding="utf-8")
+    r_clean = scanner.scan_repository(tmp_path)
+    assert r_clean["audit_passed"] is True
+    assert r_clean["audit_status"] == "PASS"
+
+    # Unclassified dynamic import -> FAIL_UNCLASSIFIED_FINDINGS
+    (tmp_path / "trader" / "suspicious.py").write_text("m = __import__('os')\n", encoding="utf-8")
+    r_unclass = scanner.scan_repository(tmp_path)
+    assert r_unclass["audit_passed"] is False
+    assert r_unclass["audit_status"] == "FAIL_UNCLASSIFIED_FINDINGS"
+    assert r_unclass["unclassified_review_required_count"] == 1
+
+    # Broker order routing + unclassified -> FAIL_MULTIPLE
+    (tmp_path / "trader" / "bad_order.py").write_text("client.place_order()\n", encoding="utf-8")
+    r_both = scanner.scan_repository(tmp_path)
+    assert r_both["audit_passed"] is False
+    assert r_both["audit_status"] == "FAIL_MULTIPLE"
+    assert r_both["broker_order_routing_count"] == 1
+    assert r_both["unclassified_review_required_count"] == 1
+
+
+# ---------------------------------------------------------------------------
+# 10. Section 3.2 — Exact WebSocket Host/Path Pairing Validation
+# ---------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    "allowed_wss_url",
+    [
+        "wss://wsfeeder-api.upstox.com/market-data-feeder/v3/upstox-developer-api/feeds",
+        "wss://wsfeeder-api.upstox.com/market-data-feeder/v3/upstox-developer-api/feeds?requestId=abc&code=xyz",
+        "wss://api.upstox.com/v3/feed/market-data-feed",
+    ],
+)
+def test_p2_wss_host_path_pairings_allowed(allowed_wss_url: str) -> None:
+    assert_read_only_upstox_url(allowed_wss_url)
+
+
+@pytest.mark.parametrize(
+    "rejected_wss_url",
+    [
+        # Cross-host / mismatched documented path pairings (MUST be rejected)
+        "wss://wsfeeder-api.upstox.com/v3/feed/market-data-feed",
+        "wss://api.upstox.com/market-data-feeder/v3/upstox-developer-api/feeds",
+        # Unknown host with valid path
+        "wss://unknown.upstox.com/market-data-feeder/v3/upstox-developer-api/feeds",
+        # Valid host with unknown path
+        "wss://wsfeeder-api.upstox.com/feeds",
+        "wss://wsfeeder-api.upstox.com/feeds/extra",
+        "wss://wsfeeder-api.upstox.com/feedsevil",
+        "wss://wsfeeder-api.upstox.com/market-data-feeder/v3/upstox-developer-api/feeds/extra",
+        "wss://api.upstox.com/v3/feed/market-data-feed-extra",
+        # Lookalikes & evil subdomains
+        "wss://evil.upstox.com/market-data-feeder/v3/upstox-developer-api/feeds",
+        "wss://wsfeeder-api.upstox.com.evil.com/market-data-feeder/v3/upstox-developer-api/feeds",
+        # Non-standard ports & userinfo
+        "wss://wsfeeder-api.upstox.com:8443/market-data-feeder/v3/upstox-developer-api/feeds",
+        "wss://user:pass@wsfeeder-api.upstox.com/market-data-feeder/v3/upstox-developer-api/feeds",
+        # Encoded / double-encoded traversal, backslash, duplicate slash
+        "wss://wsfeeder-api.upstox.com/market-data-feeder/v3/%2e%2e/feeds",
+        "wss://wsfeeder-api.upstox.com/market-data-feeder/v3/%252e%252e/feeds",
+        "wss://wsfeeder-api.upstox.com/market-data-feeder\\v3/upstox-developer-api/feeds",
+        "wss://wsfeeder-api.upstox.com//market-data-feeder/v3/upstox-developer-api/feeds",
+    ],
+)
+def test_p2_wss_host_path_pairings_rejected(rejected_wss_url: str) -> None:
+    with pytest.raises(UpstoxSafetyViolationError):
+        assert_read_only_upstox_url(rejected_wss_url)
+
+
+# ---------------------------------------------------------------------------
+# 11. Sections 4 & 10 — Independent 15:15 Square-Off Watchdog Tests (A–J)
+# ---------------------------------------------------------------------------
+
+
+class _FakeClock:
+    """Thread-safe injectable IST clock for deterministic watchdog testing without real sleeps."""
+
+    def __init__(self, initial_ist: datetime) -> None:
+        self._lock = __import__("threading").Lock()
+        self._now = initial_ist
+
+    def now(self) -> datetime:
+        with self._lock:
+            return self._now
+
+    def set(self, new_ist: datetime) -> None:
+        with self._lock:
+            self._now = new_ist
+
+
+def _seed_open_long(runner: LivePaperTradingRunner, *, symbol: str = "RELIANCE", qty: int = 10, entry_px: float = 1300.0) -> None:
+    runner.portfolio.submit_order(
+        symbol=symbol,
+        side="BUY",
+        quantity=qty,
+        price=entry_px,
+        timestamp=_ist(2026, 12, 14, 10, 30, 0),
+        stop_loss=1280.0,
+        target=1350.0,
+    )
+    assert runner.portfolio.positions.get_position(symbol) is not None
+
+
+def test_watchdog_A_normal_1515_squareoff_with_fresh_observation(tmp_path: Path) -> None:
+    """Test A: Healthy feed + fresh observation at 15:15 -> independent watchdog executes 1 governed EOD_SQUARE_OFF."""
+    import threading
+    from trader.timing.live_paper_runner import PAPER_SIMULATION_SOURCE_NOTE
+
+    clock = _FakeClock(_ist(2026, 12, 14, 15, 14, 58))
+    stream_done = threading.Event()
+
+    class _HealthyAdapter(ReadOnlyTickAdapter):
+        provider_name = "upstox_v3"
 
         def validate_credentials(self) -> None:
             return None
@@ -613,43 +770,459 @@ def test_item8_disconnect_before_1515_squareoff_readiness_gap(tmp_path: Path) ->
             on_tick(
                 TickEvent(
                     symbol=symbols[0],
-                    timestamp_ist=_ist(2026, 12, 14, 15, 13, 30),
+                    timestamp_ist=_ist(2026, 12, 14, 15, 14, 58),
+                    ltp=1312.50,
+                    volume_delta=100,
+                    provider=self.provider_name,
+                )
+            )
+            # Advance clock to 15:15:00 IST with NO further ticks arriving
+            clock.set(_ist(2026, 12, 14, 15, 15, 0))
+            stream_done.wait(timeout=1.5)
+
+        def stop(self) -> None:
+            stream_done.set()
+
+    runner = LivePaperTradingRunner(
+        adapter=_HealthyAdapter(),
+        output_dir=tmp_path / "test_a",
+        config=LivePaperConfig(
+            initial_capital_inr=50_000.0,
+            strategy_profile="ORB_BREAKOUT",
+            eod_max_observation_age_seconds=5.0,
+            watchdog_poll_interval_seconds=0.01,
+        ),
+        now_fn=clock.now,
+        enable_watchdogs=True,
+    )
+    _seed_open_long(runner)
+
+    def _release_once_triggered() -> None:
+        for _ in range(200):
+            if runner._eod_watchdog_triggered:
+                stream_done.set()
+                return
+            __import__("time").sleep(0.005)
+        stream_done.set()
+
+    releaser = threading.Thread(target=_release_once_triggered, daemon=True)
+    releaser.start()
+    summary = runner.run(["RELIANCE"])
+    releaser.join(timeout=1.0)
+
+    assert summary.eod_watchdog_started is True
+    assert summary.eod_watchdog_triggered is True
+    assert summary.eod_square_off_status == "COMPLETED"
+    assert summary.eod_positions_closed == 1
+    assert summary.eod_positions_unresolved == 0
+    assert len(runner.portfolio.positions) == 0
+    assert len(summary.trades) == 1
+    trade = summary.trades[0]
+    assert trade.exit_reason == "EOD_SQUARE_OFF"
+    assert trade.exit_price == pytest.approx(1312.50)
+    assert trade.execution_simulation_note == PAPER_SIMULATION_SOURCE_NOTE
+    assert trade.market_observation_time_ist == _ist(2026, 12, 14, 15, 14, 58).isoformat()
+    assert trade.observation_age_seconds == pytest.approx(2.0)
+    assert summary.ledger_integrity_verified is True
+    assert summary.risk_audit_verified is True
+    assert summary.authority_audit_verified is True
+
+
+def test_watchdog_B_feed_disconnect_at_1514_marks_unresolved_no_stale_fill(tmp_path: Path) -> None:
+    """Test B (replaces old Item 8 failure test): Disconnect at 15:14:30 -> watchdog triggers at 15:15:00, marks UNRESOLVED_EOD_POSITION."""
+    import threading
+
+    clock = _FakeClock(_ist(2026, 12, 14, 15, 14, 30))
+    stream_done = threading.Event()
+
+    class _Disconnect1514Adapter(ReadOnlyTickAdapter):
+        provider_name = "upstox_v3"
+
+        def validate_credentials(self) -> None:
+            return None
+
+        def stream(self, symbols: list[str], on_tick: Any) -> None:
+            on_tick(
+                TickEvent(
+                    symbol=symbols[0],
+                    timestamp_ist=_ist(2026, 12, 14, 15, 14, 30),
                     ltp=1310.0,
                     volume_delta=100,
                     provider=self.provider_name,
                 )
             )
-            # Abruptly disconnect before 15:15 IST (no further ticks)
+            # Feed disconnects at 15:14:30; clock reaches 15:15:00 (observation age = 30s > 5s)
+            clock.set(_ist(2026, 12, 14, 15, 15, 0))
+            stream_done.wait(timeout=1.5)
+
+        def stop(self) -> None:
+            stream_done.set()
+
+    out_dir = tmp_path / "test_b"
+    runner = LivePaperTradingRunner(
+        adapter=_Disconnect1514Adapter(),
+        output_dir=out_dir,
+        config=LivePaperConfig(
+            initial_capital_inr=50_000.0,
+            strategy_profile="ORB_BREAKOUT",
+            eod_max_observation_age_seconds=5.0,
+            watchdog_poll_interval_seconds=0.01,
+        ),
+        now_fn=clock.now,
+        enable_watchdogs=True,
+    )
+    _seed_open_long(runner)
+
+    def _release_once_triggered() -> None:
+        for _ in range(200):
+            if runner._eod_watchdog_triggered:
+                stream_done.set()
+                return
+            __import__("time").sleep(0.005)
+        stream_done.set()
+
+    releaser = threading.Thread(target=_release_once_triggered, daemon=True)
+    releaser.start()
+    summary = runner.run(["RELIANCE"])
+    releaser.join(timeout=1.0)
+
+    # Watchdog triggered, did NOT fabricate a stale fill, marked UNRESOLVED_EOD_POSITION
+    assert summary.eod_watchdog_triggered is True
+    assert summary.eod_square_off_status == "EOD_SQUARE_OFF_INCOMPLETE"
+    assert summary.session_status == "EOD_SQUARE_OFF_INCOMPLETE"
+    assert summary.session_interrupted is True
+    assert summary.eod_positions_closed == 0
+    assert summary.eod_positions_unresolved == 1
+    assert len(summary.trades) == 0
+    assert runner.portfolio.positions.get_position("RELIANCE") is not None
+    assert len(summary.unresolved_position_details) == 1
+    u = summary.unresolved_position_details[0]
+    assert u["status"] == "UNRESOLVED_EOD_POSITION"
+    assert u["quantity"] == 10
+    assert u["last_valid_market_price"] == pytest.approx(1310.0)
+    assert u["last_valid_market_observation_timestamp"] == _ist(2026, 12, 14, 15, 14, 30).isoformat()
+
+    # Checkpoint persisted with unresolved position
+    ckpt = json.loads((out_dir / "session_checkpoint.json").read_text(encoding="utf-8"))
+    assert len(ckpt["unresolved_eod_positions"]) == 1
+    assert ckpt["unresolved_eod_positions"][0]["status"] == "UNRESOLVED_EOD_POSITION"
+    assert ckpt["eod_square_off_status"] == "EOD_SQUARE_OFF_INCOMPLETE"
+
+
+def test_watchdog_C_disconnect_at_151459_fresh_observation_closes_cleanly(tmp_path: Path) -> None:
+    """Test C / Failure Injection #3: Disconnect at 15:14:59 (1s old at 15:15:00) -> governed paper simulation exit."""
+    from trader.timing.live_paper_runner import PAPER_SIMULATION_SOURCE_NOTE
+
+    clock = _FakeClock(_ist(2026, 12, 14, 15, 14, 59))
+
+    class _NoopAdapter(ReadOnlyTickAdapter):
+        provider_name = "upstox_v3"
+
+        def validate_credentials(self) -> None:
+            return None
+
+        def stream(self, symbols: list[str], on_tick: Any) -> None:
+            return None
 
         def stop(self) -> None:
             return None
 
     runner = LivePaperTradingRunner(
-        adapter=_DisconnectBefore1515Adapter(),
-        output_dir=tmp_path / "live_paper",
+        adapter=_NoopAdapter(),
+        output_dir=tmp_path / "test_c",
+        config=LivePaperConfig(initial_capital_inr=50_000.0, eod_max_observation_age_seconds=5.0),
+        now_fn=clock.now,
+        enable_watchdogs=False,
+    )
+    _seed_open_long(runner)
+    runner._handle_tick(
+        TickEvent(
+            symbol="RELIANCE",
+            timestamp_ist=_ist(2026, 12, 14, 15, 14, 59),
+            ltp=1315.25,
+            volume_delta=50,
+            provider="upstox_v3",
+        )
+    )
+    res = runner.enforce_eod_square_off(
+        trigger_source="INDEPENDENT_1515_WATCHDOG",
+        trigger_ts_ist=_ist(2026, 12, 14, 15, 15, 0),
+    )
+    assert res["eod_square_off_status"] == "COMPLETED"
+    assert res["eod_positions_closed"] == 1
+    assert len(runner._trades) == 1
+    tr = runner._trades[0]
+    assert tr.exit_reason == "EOD_SQUARE_OFF"
+    assert tr.exit_price == pytest.approx(1315.25)
+    assert tr.observation_age_seconds == pytest.approx(1.0)
+    assert tr.execution_simulation_note == PAPER_SIMULATION_SOURCE_NOTE
+    assert tr.watchdog_trigger_time_ist == _ist(2026, 12, 14, 15, 15, 0).isoformat()
+
+
+def test_watchdog_D_and_E_stale_and_missing_observations_never_fabricate_exit(tmp_path: Path) -> None:
+    """Tests D & E: Stale observation (> max age) and missing observation both stay UNRESOLVED_EOD_POSITION."""
+
+    class _NoopAdapter(ReadOnlyTickAdapter):
+        provider_name = "upstox_v3"
+
+        def validate_credentials(self) -> None:
+            return None
+
+        def stream(self, symbols: list[str], on_tick: Any) -> None:
+            return None
+
+        def stop(self) -> None:
+            return None
+
+    runner = LivePaperTradingRunner(
+        adapter=_NoopAdapter(),
+        output_dir=tmp_path / "test_de",
+        config=LivePaperConfig(initial_capital_inr=100_000.0, eod_max_observation_age_seconds=5.0),
+        now_fn=lambda: _ist(2026, 12, 14, 15, 15, 0),
+        enable_watchdogs=False,
+    )
+    # Seed RELIANCE (will have stale 15:14:40 tick -> 20s old) and TCS (zero ticks in session)
+    _seed_open_long(runner, symbol="RELIANCE", qty=5, entry_px=1300.0)
+    _seed_open_long(runner, symbol="TCS", qty=2, entry_px=3500.0)
+    runner._handle_tick(
+        TickEvent(
+            symbol="RELIANCE",
+            timestamp_ist=_ist(2026, 12, 14, 15, 14, 40),
+            ltp=1305.0,
+            volume_delta=10,
+            provider="upstox_v3",
+        )
+    )
+
+    res = runner.enforce_eod_square_off(
+        trigger_source="INDEPENDENT_1515_WATCHDOG",
+        trigger_ts_ist=_ist(2026, 12, 14, 15, 15, 0),
+    )
+    assert res["eod_square_off_status"] == "EOD_SQUARE_OFF_INCOMPLETE"
+    assert res["eod_positions_closed"] == 0
+    assert res["eod_positions_unresolved"] == 2
+    assert len(runner._trades) == 0
+    assert runner.portfolio.positions.get_position("RELIANCE") is not None
+    assert runner.portfolio.positions.get_position("TCS") is not None
+    assert runner._unresolved_eod_positions["RELIANCE"]["reason"].startswith("STALE_MARKET_OBSERVATION")
+    assert runner._unresolved_eod_positions["TCS"]["reason"] == "NO_MARKET_OBSERVATION"
+    assert runner._unresolved_eod_positions["TCS"]["last_valid_market_price"] is None
+
+
+def test_watchdog_F_and_G_duplicate_invocation_concurrency_and_delayed_tick_after_1515(tmp_path: Path) -> None:
+    """Tests F & G + Failure Injection #7/#8/#9: Duplicate watchdog calls, concurrent tick/watchdog, delayed tick post-15:15."""
+    import threading
+
+    class _NoopAdapter(ReadOnlyTickAdapter):
+        provider_name = "upstox_v3"
+
+        def validate_credentials(self) -> None:
+            return None
+
+        def stream(self, symbols: list[str], on_tick: Any) -> None:
+            return None
+
+        def stop(self) -> None:
+            return None
+
+    runner = LivePaperTradingRunner(
+        adapter=_NoopAdapter(),
+        output_dir=tmp_path / "test_fg",
+        config=LivePaperConfig(initial_capital_inr=50_000.0, eod_max_observation_age_seconds=5.0),
+        now_fn=lambda: _ist(2026, 12, 14, 15, 15, 0),
+        enable_watchdogs=False,
+    )
+    _seed_open_long(runner)
+    runner._handle_tick(
+        TickEvent(
+            symbol="RELIANCE",
+            timestamp_ist=_ist(2026, 12, 14, 15, 14, 59),
+            ltp=1320.0,
+            volume_delta=100,
+            provider="upstox_v3",
+        )
+    )
+
+    barrier = threading.Barrier(4)
+    results: list[dict[str, Any]] = []
+
+    def _call_watchdog() -> None:
+        barrier.wait()
+        results.append(
+            runner.enforce_eod_square_off(
+                trigger_source="CONCURRENT_WATCHDOG",
+                trigger_ts_ist=_ist(2026, 12, 14, 15, 15, 0),
+            )
+        )
+
+    def _send_delayed_tick() -> None:
+        barrier.wait()
+        runner._handle_tick(
+            TickEvent(
+                symbol="RELIANCE",
+                timestamp_ist=_ist(2026, 12, 14, 15, 15, 10),
+                ltp=1322.0,
+                volume_delta=50,
+                provider="upstox_v3",
+            )
+        )
+
+    threads = [
+        threading.Thread(target=_call_watchdog),
+        threading.Thread(target=_call_watchdog),
+        threading.Thread(target=_call_watchdog),
+        threading.Thread(target=_send_delayed_tick),
+    ]
+    for t in threads:
+        t.start()
+    for t in threads:
+        t.join(timeout=2.0)
+
+    # Either one of the 3 watchdog threads won the race (1) OR the delayed-tick 15:15 bar close won first (0).
+    # In all interleavings: EOD enforced exactly once, 1 trade total, 0 open positions, valid ledger.
+    assert sum(1 for r in results if not r["already_enforced"]) in (0, 1)
+    assert runner.enforce_eod_square_off(
+        trigger_source="DUPLICATE_FOLLOWUP",
+        trigger_ts_ist=_ist(2026, 12, 14, 15, 15, 1),
+    )["already_enforced"] is True
+    assert len(runner._trades) == 1
+    assert len(runner.portfolio.positions) == 0
+    ledger_ok, _ = runner.portfolio.verify_ledger_integrity()
+    assert ledger_ok is True
+
+
+def test_watchdog_H_and_J_restart_and_hard_crash_recovery_block_new_session(tmp_path: Path) -> None:
+    """Tests H & J: Restart after unresolved EOD position or hard crash blocks new session and preserves checkpoint."""
+    from trader.timing.live_paper_runner import UnresolvedEODPositionError
+
+    out_dir = tmp_path / "test_hj"
+    out_dir.mkdir(parents=True, exist_ok=True)
+    # Simulate hard crash (SIGKILL / power loss) leaving an open position in session_checkpoint.json
+    crashed_ckpt = {
+        "schema_version": "live_paper_runner_checkpoint_v2",
+        "session_date": "2026-12-14",
+        "provider": "upstox",
+        "interrupted": True,
+        "trade_count": 0,
+        "cash_inr": 37000.0,
+        "executed_signal_keys": [],
+        "open_positions": {
+            "NSE:RELIANCE": {
+                "symbol": "RELIANCE",
+                "side": "LONG",
+                "quantity": 10,
+                "entry_price": 1300.0,
+                "stop_loss": 1280.0,
+                "target": 1350.0,
+            }
+        },
+        "unresolved_eod_positions": [
+            {
+                "symbol": "RELIANCE",
+                "status": "UNRESOLVED_EOD_POSITION",
+                "side": "LONG",
+                "quantity": 10,
+                "entry_price": 1300.0,
+                "reason": "STALE_MARKET_OBSERVATION",
+            }
+        ],
+        "eod_square_off_status": "EOD_SQUARE_OFF_INCOMPLETE",
+    }
+    ckpt_file = out_dir / "session_checkpoint.json"
+    original_text = json.dumps(crashed_ckpt, indent=2)
+    ckpt_file.write_text(original_text, encoding="utf-8")
+
+    class _NoopAdapter(ReadOnlyTickAdapter):
+        provider_name = "upstox_v3"
+
+        def validate_credentials(self) -> None:
+            return None
+
+        def stream(self, symbols: list[str], on_tick: Any) -> None:
+            return None
+
+        def stop(self) -> None:
+            return None
+
+    restarted = LivePaperTradingRunner(
+        adapter=_NoopAdapter(),
+        output_dir=out_dir,
+        config=LivePaperConfig(initial_capital_inr=50_000.0),
+    )
+    assert len(restarted._startup_unresolved_positions) == 1
+    assert restarted._startup_unresolved_positions[0]["symbol"] == "RELIANCE"
+
+    # Attempting to silently start a new session MUST fail closed
+    with pytest.raises(UnresolvedEODPositionError, match="RELIANCE"):
+        restarted.run(["RELIANCE"])
+
+    # Original checkpoint evidence must be preserved untouched (never deleted or overwritten)
+    assert ckpt_file.read_text(encoding="utf-8") == original_text
+
+
+def test_watchdog_I_separate_1531_adapter_shutdown_no_duplicate_exit(tmp_path: Path) -> None:
+    """Test I: 15:15 square-off runs first, then 15:31 adapter shutdown stops feed with zero duplicate exits."""
+    import threading
+
+    clock = _FakeClock(_ist(2026, 12, 14, 15, 14, 59))
+    adapter_stopped = threading.Event()
+
+    class _TimedShutdownAdapter(ReadOnlyTickAdapter):
+        provider_name = "upstox_v3"
+
+        def validate_credentials(self) -> None:
+            return None
+
+        def stream(self, symbols: list[str], on_tick: Any) -> None:
+            on_tick(
+                TickEvent(
+                    symbol=symbols[0],
+                    timestamp_ist=_ist(2026, 12, 14, 15, 14, 59),
+                    ltp=1318.0,
+                    volume_delta=100,
+                    provider=self.provider_name,
+                )
+            )
+            clock.set(_ist(2026, 12, 14, 15, 15, 0))
+            adapter_stopped.wait(timeout=2.0)
+
+        def stop(self) -> None:
+            adapter_stopped.set()
+
+    runner = LivePaperTradingRunner(
+        adapter=_TimedShutdownAdapter(),
+        output_dir=tmp_path / "test_i",
         config=LivePaperConfig(
             initial_capital_inr=50_000.0,
-            strategy_profile="ORB_BREAKOUT",
+            eod_max_observation_age_seconds=5.0,
+            watchdog_poll_interval_seconds=0.01,
         ),
+        now_fn=clock.now,
+        enable_watchdogs=True,
     )
+    _seed_open_long(runner)
 
-    # Seed an open paper position prior to the pre-15:15 disconnect
-    runner.portfolio.submit_order(
-        symbol="RELIANCE",
-        side="BUY",
-        quantity=10,
-        price=1300.0,
-        timestamp=_ist(2026, 12, 14, 10, 30, 0),
-        stop_loss=1290.0,
-        target=1330.0,
-    )
-    assert runner.portfolio.positions.get_position("RELIANCE") is not None
+    def _advance_to_1531_after_squareoff() -> None:
+        for _ in range(200):
+            if runner._eod_watchdog_triggered:
+                clock.set(_ist(2026, 12, 14, 15, 31, 0))
+                return
+            __import__("time").sleep(0.005)
+        adapter_stopped.set()
 
+    advancer = threading.Thread(target=_advance_to_1531_after_squareoff, daemon=True)
+    advancer.start()
     summary = runner.run(["RELIANCE"])
+    advancer.join(timeout=1.0)
 
-    # Verify EOD_SQUARE_OFF was NOT triggered; only shutdown fallback closed the position
-    exit_reasons = [t.exit_reason for t in summary.trades]
-    assert "EOD_SQUARE_OFF" not in exit_reasons
-    assert "SESSION_SHUTDOWN_SQUARE_OFF" in exit_reasons
+    assert adapter_stopped.is_set() is True
+    assert summary.eod_watchdog_triggered is True
+    assert summary.eod_watchdog_triggered_at_ist == _ist(2026, 12, 14, 15, 15, 0).isoformat()
+    assert summary.adapter_stopped_at_ist == _ist(2026, 12, 14, 15, 31, 0).isoformat()
+    assert summary.eod_square_off_status == "COMPLETED"
+    assert summary.eod_positions_closed == 1
+    assert len(summary.trades) == 1
+    assert summary.trades[0].exit_reason == "EOD_SQUARE_OFF"
+
 
 

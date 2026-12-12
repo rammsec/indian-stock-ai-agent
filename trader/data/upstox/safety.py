@@ -41,15 +41,24 @@ ALLOWED_UPSTOX_HTTP_HOSTS: Final[frozenset[str]] = frozenset(
     }
 )
 
-# Exact documented & empirically verified Upstox Market Data Feed V3 WebSocket hosts.
-# Verified from live V3 authorize response: wss://wsfeeder-api.upstox.com/market-data-feeder/v3/upstox-developer-api/feeds
-# and official V3 direct endpoint: wss://api.upstox.com/v3/feed/market-data-feed
-ALLOWED_UPSTOX_WSS_HOSTS: Final[frozenset[str]] = frozenset(
-    {
-        "wsfeeder-api.upstox.com",
-        "api.upstox.com",
-    }
-)
+# Exact documented & empirically verified Upstox Market Data Feed V3 WebSocket host -> path pairings.
+# Verified from live V3 authorize response (run 48967595221):
+#   wss://wsfeeder-api.upstox.com/market-data-feeder/v3/upstox-developer-api/feeds
+# and official V3 direct endpoint:
+#   wss://api.upstox.com/v3/feed/market-data-feed
+ALLOWED_WSS_HOST_PATHS: Final[dict[str, frozenset[str]]] = {
+    "wsfeeder-api.upstox.com": frozenset(
+        {
+            "/market-data-feeder/v3/upstox-developer-api/feeds",
+        }
+    ),
+    "api.upstox.com": frozenset(
+        {
+            "/v3/feed/market-data-feed",
+        }
+    ),
+}
+ALLOWED_UPSTOX_WSS_HOSTS: Final[frozenset[str]] = frozenset(ALLOWED_WSS_HOST_PATHS.keys())
 
 # Strict positive path allowlists.
 ALLOWED_API_EXACT_PATHS: Final[frozenset[str]] = frozenset(
@@ -66,12 +75,7 @@ ALLOWED_ASSETS_EXACT_PATHS: Final[frozenset[str]] = frozenset(
         "/market-quote/instruments/exchange/nse.json.gz",
     }
 )
-ALLOWED_WSS_EXACT_PATHS: Final[frozenset[str]] = frozenset(
-    {
-        "/market-data-feeder/v3/upstox-developer-api/feeds",
-        "/v3/feed/market-data-feed",
-    }
-)
+ALLOWED_WSS_EXACT_PATHS: Final[frozenset[str]] = frozenset().union(*ALLOWED_WSS_HOST_PATHS.values())
 
 ALLOWED_HTTP_METHODS: Final[frozenset[str]] = frozenset({"GET"})
 FORBIDDEN_METHOD_OVERRIDE_HEADERS: Final[frozenset[str]] = frozenset(
@@ -217,13 +221,14 @@ def assert_read_only_upstox_url(url: str) -> None:
                     f"SAFETY VIOLATION: Asset path {clean_path!r} is not in approved assets.upstox.com allowlist."
                 )
     elif scheme == "wss":
-        if host not in ALLOWED_UPSTOX_WSS_HOSTS:
+        allowed_paths_for_host = ALLOWED_WSS_HOST_PATHS.get(host)
+        if allowed_paths_for_host is None:
             raise UpstoxSafetyViolationError(
-                f"SAFETY VIOLATION: WebSocket host {host!r} is not in exact ALLOWED_UPSTOX_WSS_HOSTS."
+                f"SAFETY VIOLATION: WebSocket host {host!r} is not in exact ALLOWED_WSS_HOST_PATHS."
             )
-        if path_lower not in ALLOWED_WSS_EXACT_PATHS:
+        if path_lower not in allowed_paths_for_host:
             raise UpstoxSafetyViolationError(
-                f"SAFETY VIOLATION: WebSocket path {clean_path!r} is not in exact ALLOWED_WSS_EXACT_PATHS."
+                f"SAFETY VIOLATION: WebSocket path {clean_path!r} is not permitted for host {host!r}."
             )
 
 

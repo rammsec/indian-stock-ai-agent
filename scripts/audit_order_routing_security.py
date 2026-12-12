@@ -277,12 +277,26 @@ def scan_repository(repo_root: Path = ROOT) -> dict[str, Any]:
     unclassified_findings = [f for f in findings if f["classification"] == "UNCLASSIFIED_REVIEW_REQUIRED"]
     legitimate_findings = [f for f in findings if f["classification"] == "LEGITIMATE_NON_TRADING"]
 
+    broker_count = len(broker_order_findings)
+    unclassified_count = len(unclassified_findings)
+    audit_passed = broker_count == 0 and unclassified_count == 0
+    if broker_count > 0 and unclassified_count > 0:
+        audit_status = "FAIL_MULTIPLE"
+    elif broker_count > 0:
+        audit_status = "FAIL_BROKER_ORDER_ROUTING"
+    elif unclassified_count > 0:
+        audit_status = "FAIL_UNCLASSIFIED_FINDINGS"
+    else:
+        audit_status = "PASS"
+
     return {
         "schema_version": "bharatalpha_order_routing_audit_v1",
+        "audit_passed": audit_passed,
+        "audit_status": audit_status,
         "scan_directories": list(SCAN_DIRS),
         "files_scanned": files_scanned,
-        "broker_order_routing_count": len(broker_order_findings),
-        "unclassified_review_required_count": len(unclassified_findings),
+        "broker_order_routing_count": broker_count,
+        "unclassified_review_required_count": unclassified_count,
         "legitimate_non_trading_count": len(legitimate_findings),
         "limitations": (
             "Static AST scanning provides defense-in-depth visibility but cannot alone prove "
@@ -301,13 +315,30 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--out", type=Path, default=None, help="Optional JSON output report path")
     args = parser.parse_args(argv)
 
-    report = scan_repository(ROOT)
+    try:
+        report = scan_repository(ROOT)
+    except Exception as exc:
+        error_payload = {
+            "schema_version": "bharatalpha_order_routing_audit_v1",
+            "audit_passed": False,
+            "audit_status": "FAIL_SCANNER_ERROR",
+            "error": f"{type(exc).__name__}: {exc}",
+        }
+        print(json.dumps(error_payload, indent=2))
+        return 2
+
     serialized = json.dumps(report, indent=2)
     if args.out is not None:
         args.out.parent.mkdir(parents=True, exist_ok=True)
         args.out.write_text(serialized + "\n", encoding="utf-8")
     print(serialized)
-    return 0 if report["broker_order_routing_count"] == 0 else 2
+
+    has_blocking_findings = (
+        report["broker_order_routing_count"] > 0
+        or report["unclassified_review_required_count"] > 0
+        or not report.get("audit_passed", False)
+    )
+    return 2 if has_blocking_findings else 0
 
 
 if __name__ == "__main__":
