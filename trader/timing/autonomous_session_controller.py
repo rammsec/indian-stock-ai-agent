@@ -58,6 +58,11 @@ _ZERODHA_ENV_KEYS: Final[tuple[str, ...]] = (
     "KITE_API_KEY",
     "KITE_ACCESS_TOKEN",
 )
+_UPSTOX_ENV_KEYS: Final[tuple[str, ...]] = (
+    "UPSTOX_API_KEY",
+    "UPSTOX_API_SECRET",
+    "UPSTOX_ACCESS_TOKEN",
+)
 
 
 class SessionStage(str, Enum):
@@ -208,6 +213,8 @@ class AutonomousLongOnlySessionController:
             return all(bool(os.environ.get(k, "").strip()) for k in _ZERODHA_ENV_KEYS)
         if self.provider == "angel_one":
             return all(bool(os.environ.get(k, "").strip()) for k in _ANGEL_ONE_ENV_KEYS)
+        if self.provider == "upstox":
+            return all(bool(os.environ.get(k, "").strip()) for k in _UPSTOX_ENV_KEYS)
         return False
 
     def _check_storage_and_disk(self) -> bool:

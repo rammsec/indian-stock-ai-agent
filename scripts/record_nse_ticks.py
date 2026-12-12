@@ -50,7 +50,7 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     )
     parser.add_argument(
         "--provider",
-        choices=("zerodha", "angel_one", "offline_jsonl"),
+        choices=("zerodha", "angel_one", "upstox", "offline_jsonl"),
         required=True,
         help="Read-only tick feed provider.",
     )
@@ -105,6 +105,10 @@ def build_adapter(args: argparse.Namespace) -> ReadOnlyTickAdapter:
         raw_map = _load_token_map(args.token_map)
         token_map = {str(k).upper(): str(v) for k, v in raw_map.items()}
         return AngelOneSmartApiReadOnlyAdapter(symbol_to_token=token_map)
+    if args.provider == "upstox":
+        from trader.data.upstox import UpstoxReadOnlyTickAdapter
+
+        return UpstoxReadOnlyTickAdapter()
     if args.provider == "offline_jsonl":
         if not args.jsonl_input:
             raise ValueError("--jsonl-input is required when --provider offline_jsonl")
