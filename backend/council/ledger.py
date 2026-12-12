@@ -87,6 +87,42 @@ def _flatten_for_parquet(payload: dict[str, Any]) -> dict[str, Any]:
     return flat
 
 
+from contextlib import contextmanager
+
+
+@contextmanager
+def _exclusive_file_lock(lock_path: Path):
+    """Cross-process advisory exclusive lock (fcntl on POSIX, msvcrt on Windows)."""
+    lock_path.parent.mkdir(parents=True, exist_ok=True)
+    fh = lock_path.open("a+b")
+    try:
+        try:
+            import fcntl
+
+            fcntl.flock(fh.fileno(), fcntl.LOCK_EX)
+        except ImportError:
+            try:
+                import msvcrt
+
+                msvcrt.locking(fh.fileno(), msvcrt.LK_LOCK, 1)
+            except Exception:
+                pass
+        yield
+    finally:
+        try:
+            import fcntl
+
+            fcntl.flock(fh.fileno(), fcntl.LOCK_UN)
+        except ImportError:
+            try:
+                import msvcrt
+
+                msvcrt.locking(fh.fileno(), msvcrt.LK_UNLCK, 1)
+            except Exception:
+                pass
+        fh.close()
+
+
 class _AppendOnlyStream(Generic[TModel]):
     """Single append-only SHA-256 hash-chained JSONL stream with Parquet mirror."""
 
@@ -98,12 +134,16 @@ class _AppendOnlyStream(Generic[TModel]):
         parquet_path: Path,
         model_cls: Type[TModel],
         id_field: str,
+        recover_truncated_tail: bool = False,
     ) -> None:
         self.name = name
         self.jsonl_path = jsonl_path
         self.parquet_path = parquet_path
+        self.lock_path = jsonl_path.with_suffix(".lock")
         self.model_cls = model_cls
         self.id_field = id_field
+        self.recover_truncated_tail = recover_truncated_tail
+        self.recovered_truncated_tails: int = 0
         self._lock = threading.RLock()
         self._index: dict[str, tuple[str, TModel]] = {}
         self._last_hash: str = GENESIS_HASH
@@ -113,13 +153,39 @@ class _AppendOnlyStream(Generic[TModel]):
     def _load_existing(self) -> None:
         if not self.jsonl_path.exists():
             return
-        prev = GENESIS_HASH
-        with self.jsonl_path.open("r", encoding="utf-8") as fh:
-            for lineno, raw in enumerate(fh, start=1):
-                line = raw.strip()
-                if not line:
-                    continue
-                envelope = json.loads(line)
+        with _exclusive_file_lock(self.lock_path):
+            raw_lines = self.jsonl_path.read_text(encoding="utf-8").splitlines()
+            non_empty = [(idx + 1, ln.strip()) for idx, ln in enumerate(raw_lines) if ln.strip()]
+            prev = GENESIS_HASH
+            clean_lines: list[str] = []
+            self._index.clear()
+            self._count = 0
+
+            for pos, (lineno, line) in enumerate(non_empty):
+                is_last = pos == len(non_empty) - 1
+                try:
+                    envelope = json.loads(line)
+                except json.JSONDecodeError as exc:
+                    if is_last and self.recover_truncated_tail:
+                        quarantine_path = self.jsonl_path.with_suffix(".corrupt_tail.log")
+                        with quarantine_path.open("a", encoding="utf-8") as qfh:
+                            qfh.write(line + "\n")
+                        fd, tmp_name = tempfile.mkstemp(
+                            prefix=f".{self.jsonl_path.name}.", suffix=".tmp", dir=str(self.jsonl_path.parent)
+                        )
+                        os.close(fd)
+                        tmp_path = Path(tmp_name)
+                        tmp_path.write_text(
+                            ("\n".join(clean_lines) + "\n") if clean_lines else "",
+                            encoding="utf-8",
+                        )
+                        os.replace(tmp_path, self.jsonl_path)
+                        self.recovered_truncated_tails += 1
+                        break
+                    raise LedgerIntegrityError(
+                        f"{self.name} corrupt JSON at line {lineno}: {exc}"
+                    ) from exc
+
                 if envelope.get("prev_hash") != prev:
                     raise LedgerIntegrityError(
                         f"{self.name} chain broken at line {lineno}: expected prev_hash={prev}"
@@ -139,11 +205,12 @@ class _AppendOnlyStream(Generic[TModel]):
                 self._index[rec_id] = (content_hash, rec)
                 prev = expected_chain
                 self._count += 1
-        self._last_hash = prev
+                clean_lines.append(line)
+            self._last_hash = prev
 
     def append(self, record: TModel, *, sync_parquet: bool = True) -> tuple[TModel, bool]:
         """Append record if new; return ``(stored_record, was_inserted)``."""
-        with self._lock:
+        with self._lock, _exclusive_file_lock(self.lock_path):
             rec_id = getattr(record, self.id_field)
             content_hash = getattr(record, "content_hash")
             if rec_id in self._index:
@@ -170,7 +237,7 @@ class _AppendOnlyStream(Generic[TModel]):
             self._last_hash = ch
             self._count += 1
             if sync_parquet:
-                self.sync_parquet()
+                self._sync_parquet_unlocked()
             return record, True
 
     def get(self, record_id: str) -> Optional[TModel]:
@@ -186,13 +253,16 @@ class _AppendOnlyStream(Generic[TModel]):
         with self._lock:
             return self._count
 
+    def _sync_parquet_unlocked(self) -> None:
+        rows = [_flatten_for_parquet(rec.model_dump(mode="json")) for _, rec in self._index.values()]
+        if not rows:
+            return
+        df = pd.DataFrame(rows)
+        _atomic_write_parquet(df, self.parquet_path)
+
     def sync_parquet(self) -> None:
-        with self._lock:
-            rows = [_flatten_for_parquet(rec.model_dump(mode="json")) for _, rec in self._index.values()]
-            if not rows:
-                return
-            df = pd.DataFrame(rows)
-            _atomic_write_parquet(df, self.parquet_path)
+        with self._lock, _exclusive_file_lock(self.lock_path):
+            self._sync_parquet_unlocked()
 
     def verify_chain(self) -> dict[str, Any]:
         """Re-read JSONL from disk and verify every link and content digest."""
@@ -229,7 +299,12 @@ class _AppendOnlyStream(Generic[TModel]):
 class UnifiedPerformanceLedger:
     """Unified append-only performance ledger for all BharatAlpha agents."""
 
-    def __init__(self, base_dir: str | Path = "data/council/ledger") -> None:
+    def __init__(
+        self,
+        base_dir: str | Path = "data/council/ledger",
+        *,
+        recover_truncated_tail: bool = False,
+    ) -> None:
         self.base_dir = Path(base_dir)
         self._predictions = _AppendOnlyStream(
             name="predictions",
@@ -237,6 +312,7 @@ class UnifiedPerformanceLedger:
             parquet_path=self.base_dir / "predictions.parquet",
             model_cls=AgentPredictionRecord,
             id_field="prediction_id",
+            recover_truncated_tail=recover_truncated_tail,
         )
         self._outcomes = _AppendOnlyStream(
             name="outcomes",
@@ -244,6 +320,7 @@ class UnifiedPerformanceLedger:
             parquet_path=self.base_dir / "outcomes.parquet",
             model_cls=AgentOutcomeRecord,
             id_field="outcome_id",
+            recover_truncated_tail=recover_truncated_tail,
         )
         self._decisions = _AppendOnlyStream(
             name="council_decisions",
@@ -251,6 +328,7 @@ class UnifiedPerformanceLedger:
             parquet_path=self.base_dir / "council_decisions.parquet",
             model_cls=CouncilDecisionRecord,
             id_field="decision_id",
+            recover_truncated_tail=recover_truncated_tail,
         )
         self._candle_observations = _AppendOnlyStream(
             name="candle_observations",
@@ -258,6 +336,7 @@ class UnifiedPerformanceLedger:
             parquet_path=self.base_dir / "candle_observations.parquet",
             model_cls=CandleObservationRecord,
             id_field="observation_id",
+            recover_truncated_tail=recover_truncated_tail,
         )
 
     # ------------------------------------------------------------------ writes
@@ -402,7 +481,41 @@ class UnifiedPerformanceLedger:
         }
         return {
             "all_valid": all(v["valid"] for v in results.values()),
+            "recovered_truncated_tails": (
+                self._predictions.recovered_truncated_tails
+                + self._outcomes.recovered_truncated_tails
+                + self._decisions.recovered_truncated_tails
+                + self._candle_observations.recovered_truncated_tails
+            ),
             "streams": results,
+        }
+
+    def get_lifecycle_summary(self) -> dict[str, Any]:
+        """Summarize prediction lifecycle states (RECORDED -> PENDING_SETTLEMENT -> SETTLED)."""
+        preds = self._predictions.all_records()
+        outcomes = self._outcomes.all_records()
+        settled_by_pred = {o.prediction_id: o for o in outcomes}
+
+        counts = {
+            "total_recorded": len(preds),
+            "pending_settlement": 0,
+            "matured_settled": 0,
+            "data_unavailable": 0,
+        }
+        by_source: dict[str, int] = {}
+        for p in preds:
+            by_source[p.record_source] = by_source.get(p.record_source, 0) + 1
+            out = settled_by_pred.get(p.prediction_id)
+            if out is None:
+                counts["pending_settlement"] += 1
+            elif out.outcome_status == "MATURED":
+                counts["matured_settled"] += 1
+            else:
+                counts["data_unavailable"] += 1
+
+        return {
+            **counts,
+            "by_record_source": dict(sorted(by_source.items())),
         }
 
     def query_df(self, sql: str) -> pd.DataFrame:
