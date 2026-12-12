@@ -1480,8 +1480,14 @@ def test_remed_2_corrupt_truncated_unsupported_unreadable_and_valid_empty_checkp
             {
                 "schema_version": "live_paper_runner_checkpoint_v2",
                 "session_date": "2026-12-14",
+                "provider": "upstox_v3",
+                "interrupted": False,
+                "trade_count": 0,
+                "cash_inr": 50000.0,
+                "executed_signal_keys": [],
                 "open_positions": {},
                 "unresolved_eod_positions": [],
+                "eod_square_off_status": "NOT_TRIGGERED",
             }
         ),
         encoding="utf-8",
