@@ -1223,6 +1223,446 @@ def test_watchdog_I_separate_1531_adapter_shutdown_no_duplicate_exit(tmp_path: P
     assert summary.eod_positions_closed == 1
     assert len(summary.trades) == 1
     assert summary.trades[0].exit_reason == "EOD_SQUARE_OFF"
+    assert summary.adapter_stop_status == "STOPPED"
+    assert summary.adapter_stop_error is None
+
+
+# ---------------------------------------------------------------------------
+# 12. Final Recovery Fail-Closed Remediation Tests (Findings 1–4)
+# ---------------------------------------------------------------------------
+
+
+def _write_unresolved_checkpoint(out_dir: Path, positions: list[tuple[str, int]]) -> Path:
+    out_dir.mkdir(parents=True, exist_ok=True)
+    open_pos = {
+        f"NSE:{sym}": {
+            "symbol": sym,
+            "side": "LONG",
+            "quantity": qty,
+            "entry_price": 1300.0,
+            "stop_loss": 1280.0,
+            "target": 1350.0,
+        }
+        for sym, qty in positions
+    }
+    unresolved = [
+        {
+            "symbol": sym,
+            "status": "UNRESOLVED_EOD_POSITION",
+            "side": "LONG",
+            "quantity": qty,
+            "entry_price": 1300.0,
+            "reason": "STALE_MARKET_OBSERVATION",
+        }
+        for sym, qty in positions
+    ]
+    ckpt_path = out_dir / "session_checkpoint.json"
+    ckpt_path.write_text(
+        json.dumps(
+            {
+                "schema_version": "live_paper_runner_checkpoint_v2",
+                "session_date": "2026-12-14",
+                "provider": "upstox_v3",
+                "interrupted": True,
+                "trade_count": 0,
+                "cash_inr": 37000.0,
+                "executed_signal_keys": [],
+                "open_positions": open_pos,
+                "unresolved_eod_positions": unresolved,
+                "eod_square_off_status": "EOD_SQUARE_OFF_INCOMPLETE",
+            },
+            indent=2,
+        ),
+        encoding="utf-8",
+    )
+    return ckpt_path
+
+
+def test_remed_1_no_boolean_bypass_and_explicit_reconciliation_validation(tmp_path: Path) -> None:
+    """Finding 1: Boolean bypass removed; explicit reconciliation must match every symbol & exact quantity."""
+    import inspect
+    from trader.timing.live_paper_runner import (
+        RECONCILIATION_SCHEMA_VERSION,
+        UnresolvedEODPositionError,
+    )
+
+    # 1. Confirm allow_unresolved_recovery Boolean bypass does NOT exist on LivePaperTradingRunner.__init__
+    sig = inspect.signature(LivePaperTradingRunner.__init__)
+    assert "allow_unresolved_recovery" not in sig.parameters
+
+    class _NoopAdapter(ReadOnlyTickAdapter):
+        provider_name = "upstox_v3"
+
+        def validate_credentials(self) -> None:
+            return None
+
+        def stream(self, symbols: list[str], on_tick: Any) -> None:
+            return None
+
+        def stop(self) -> None:
+            return None
+
+    out_dir = tmp_path / "reconcile_case"
+    ckpt_file = _write_unresolved_checkpoint(out_dir, [("RELIANCE", 10), ("TCS", 4)])
+    original_ckpt_text = ckpt_file.read_text(encoding="utf-8")
+
+    # Passing allow_unresolved_recovery=True MUST raise TypeError (parameter removed)
+    with pytest.raises(TypeError):
+        LivePaperTradingRunner(  # type: ignore[call-arg]
+            adapter=_NoopAdapter(),
+            output_dir=out_dir,
+            allow_unresolved_recovery=True,
+        )
+
+    # 2. Ordinary startup fails closed without reconciliation record
+    runner_default = LivePaperTradingRunner(adapter=_NoopAdapter(), output_dir=out_dir, enable_watchdogs=False)
+    with pytest.raises(UnresolvedEODPositionError):
+        runner_default.run(["RELIANCE"])
+    assert ckpt_file.read_text(encoding="utf-8") == original_ckpt_text
+
+    # 3. Incomplete reconciliation (missing TCS) -> rejected
+    incomplete_rec = {
+        "schema_version": RECONCILIATION_SCHEMA_VERSION,
+        "operator_id": "local_operator_ram",
+        "reconciled_at_ist": _ist(2026, 12, 15, 8, 30, 0).isoformat(),
+        "reason": "Reviewed unresolved EOD exposure after Monday disconnect",
+        "positions": [
+            {"symbol": "RELIANCE", "quantity": 10, "resolution_decision": "MANUAL_AUDIT_ACKNOWLEDGED"},
+        ],
+    }
+    runner_inc = LivePaperTradingRunner(
+        adapter=_NoopAdapter(),
+        output_dir=out_dir,
+        enable_watchdogs=False,
+        reconciliation_record=incomplete_rec,
+    )
+    with pytest.raises(UnresolvedEODPositionError, match="RECONCILIATION_INCOMPLETE"):
+        runner_inc.run(["RELIANCE"])
+
+    # 4. Mismatched quantity (TCS qty 3 != 4) -> rejected
+    mismatch_rec = {
+        **incomplete_rec,
+        "positions": [
+            {"symbol": "RELIANCE", "quantity": 10, "resolution_decision": "MANUAL_AUDIT_ACKNOWLEDGED"},
+            {"symbol": "TCS", "quantity": 3, "resolution_decision": "MANUAL_AUDIT_ACKNOWLEDGED"},
+        ],
+    }
+    runner_mis = LivePaperTradingRunner(
+        adapter=_NoopAdapter(),
+        output_dir=out_dir,
+        enable_watchdogs=False,
+        reconciliation_record=mismatch_rec,
+    )
+    with pytest.raises(UnresolvedEODPositionError, match="RECONCILIATION_MISMATCH"):
+        runner_mis.run(["RELIANCE"])
+
+    # 5. Missing operator_id -> rejected
+    no_op_rec = {**mismatch_rec, "operator_id": "   "}
+    runner_noop = LivePaperTradingRunner(
+        adapter=_NoopAdapter(),
+        output_dir=out_dir,
+        enable_watchdogs=False,
+        reconciliation_record=no_op_rec,
+    )
+    with pytest.raises(UnresolvedEODPositionError, match="operator_id"):
+        runner_noop.run(["RELIANCE"])
+
+    # 6. Complete, exact matching reconciliation -> accepted, preserves original checkpoint archive, NO fabricated fills
+    valid_rec = {
+        "schema_version": RECONCILIATION_SCHEMA_VERSION,
+        "operator_id": "local_operator_ram",
+        "reconciled_at_ist": _ist(2026, 12, 15, 8, 35, 0).isoformat(),
+        "reason": "Verified paper-only unresolved positions from 2026-12-14 disconnect; cleared for fresh session",
+        "positions": [
+            {"symbol": "RELIANCE", "quantity": 10, "resolution_decision": "MANUAL_AUDIT_ACKNOWLEDGED"},
+            {"symbol": "TCS", "quantity": 4, "resolution_decision": "MANUAL_AUDIT_ACKNOWLEDGED"},
+        ],
+    }
+    runner_ok = LivePaperTradingRunner(
+        adapter=_NoopAdapter(),
+        output_dir=out_dir,
+        enable_watchdogs=False,
+        reconciliation_record=valid_rec,
+    )
+    summary = runner_ok.run(["RELIANCE"])
+    assert len(summary.trades) == 0  # Zero fabricated fills or synthetic paper exits
+    assert ckpt_file.read_text(encoding="utf-8") == original_ckpt_text  # Original checkpoint preserved
+    archives = list((out_dir / "reconciled_checkpoints").glob("session_checkpoint_*.json"))
+    assert len(archives) == 1
+    assert archives[0].read_text(encoding="utf-8") == original_ckpt_text
+    audit_lines = (out_dir / "reconciliation_audit.jsonl").read_text(encoding="utf-8").strip().splitlines()
+    assert len(audit_lines) == 1
+    audit_rec = json.loads(audit_lines[0])
+    assert audit_rec["operator_id"] == "local_operator_ram"
+    assert audit_rec["reconciliation_outcome"] == "ACCEPTED_NO_FABRICATED_FILL"
+    assert {p["symbol"]: p["quantity"] for p in audit_rec["positions"]} == {"RELIANCE": 10, "TCS": 4}
+
+
+def test_remed_2_corrupt_truncated_unsupported_unreadable_and_valid_empty_checkpoints(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Finding 2: Corrupt, truncated, unsupported-schema, and unreadable checkpoints fail closed without modifying file."""
+    from trader.timing.autonomous_session_controller import CorruptCheckpointError
+
+    class _NoopAdapter(ReadOnlyTickAdapter):
+        provider_name = "upstox_v3"
+
+        def validate_credentials(self) -> None:
+            return None
+
+        def stream(self, symbols: list[str], on_tick: Any) -> None:
+            return None
+
+        def stop(self) -> None:
+            return None
+
+    # A. Malformed JSON -> CorruptCheckpointError (both controller & runner), file untouched
+    d_mal = tmp_path / "malformed"
+    d_mal.mkdir()
+    p_mal = d_mal / "session_checkpoint.json"
+    p_mal.write_text("{bad json", encoding="utf-8")
+    ctrl_mal = AutonomousLongOnlySessionController(
+        session_date=date(2026, 12, 14), provider="upstox", symbols=("RELIANCE",), output_dir=d_mal
+    )
+    with pytest.raises(CorruptCheckpointError) as exc_mal:
+        ctrl_mal.load_latest_checkpoint()
+    assert exc_mal.value.category == "CHECKPOINT_MALFORMED_JSON"
+    assert str(p_mal) in str(exc_mal.value)
+    assert p_mal.read_text(encoding="utf-8") == "{bad json"
+    with pytest.raises(CorruptCheckpointError):
+        LivePaperTradingRunner(adapter=_NoopAdapter(), output_dir=d_mal, enable_watchdogs=False)
+
+    # B. Truncated / empty file -> CorruptCheckpointError
+    d_trunc = tmp_path / "truncated"
+    d_trunc.mkdir()
+    p_trunc = d_trunc / "session_checkpoint.json"
+    p_trunc.write_text("", encoding="utf-8")
+    with pytest.raises(CorruptCheckpointError) as exc_trunc:
+        LivePaperTradingRunner(adapter=_NoopAdapter(), output_dir=d_trunc, enable_watchdogs=False)
+    assert exc_trunc.value.category == "CHECKPOINT_MALFORMED_JSON"
+    assert p_trunc.read_text(encoding="utf-8") == ""
+
+    # C. Unsupported schema -> CorruptCheckpointError
+    d_unsup = tmp_path / "unsupported"
+    d_unsup.mkdir()
+    p_unsup = d_unsup / "session_checkpoint.json"
+    raw_unsup = json.dumps({"schema_version": "unknown_future_v99", "open_positions": {}})
+    p_unsup.write_text(raw_unsup, encoding="utf-8")
+    with pytest.raises(CorruptCheckpointError) as exc_unsup:
+        LivePaperTradingRunner(adapter=_NoopAdapter(), output_dir=d_unsup, enable_watchdogs=False)
+    assert exc_unsup.value.category == "CHECKPOINT_UNSUPPORTED_SCHEMA"
+    assert p_unsup.read_text(encoding="utf-8") == raw_unsup
+
+    # D. Permission / read error -> CorruptCheckpointError (safe category, no secret exposure)
+    d_perm = tmp_path / "perm_err"
+    d_perm.mkdir()
+    p_perm = d_perm / "session_checkpoint.json"
+    p_perm.write_text('{"schema_version": "live_paper_runner_checkpoint_v2"}', encoding="utf-8")
+    orig_read_text = Path.read_text
+
+    def _boom_read_text(self: Path, *args: Any, **kwargs: Any) -> str:
+        if self == p_perm:
+            raise PermissionError("access denied")
+        return orig_read_text(self, *args, **kwargs)
+
+    monkeypatch.setattr(Path, "read_text", _boom_read_text)
+    with pytest.raises(CorruptCheckpointError) as exc_perm:
+        LivePaperTradingRunner(adapter=_NoopAdapter(), output_dir=d_perm, enable_watchdogs=False)
+    assert exc_perm.value.category == "CHECKPOINT_READ_ERROR"
+    assert "PermissionError" in str(exc_perm.value)
+    monkeypatch.undo()
+
+    # E. Valid empty checkpoint (valid schema, zero open/unresolved positions) -> succeeds cleanly
+    d_valid = tmp_path / "valid_empty"
+    d_valid.mkdir()
+    (d_valid / "session_checkpoint.json").write_text(
+        json.dumps(
+            {
+                "schema_version": "live_paper_runner_checkpoint_v2",
+                "session_date": "2026-12-14",
+                "open_positions": {},
+                "unresolved_eod_positions": [],
+            }
+        ),
+        encoding="utf-8",
+    )
+    runner_valid = LivePaperTradingRunner(adapter=_NoopAdapter(), output_dir=d_valid, enable_watchdogs=False)
+    assert runner_valid._startup_unresolved_positions == []
+    summary = runner_valid.run(["RELIANCE"])
+    assert summary.session_status == "COMPLETED"
+
+
+def test_remed_3_checkpoint_persistence_failure_observable_and_retry_no_duplicate_exits(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Finding 3: Checkpoint persistence failure transitions to EOD_CHECKPOINT_PERSISTENCE_FAILED; retry recovers with 0 duplicate exits."""
+
+    class _NoopAdapter(ReadOnlyTickAdapter):
+        provider_name = "upstox_v3"
+
+        def validate_credentials(self) -> None:
+            return None
+
+        def stream(self, symbols: list[str], on_tick: Any) -> None:
+            return None
+
+        def stop(self) -> None:
+            return None
+
+    runner = LivePaperTradingRunner(
+        adapter=_NoopAdapter(),
+        output_dir=tmp_path / "persist_fail",
+        config=LivePaperConfig(
+            initial_capital_inr=50_000.0,
+            eod_max_observation_age_seconds=5.0,
+            eod_persistence_max_retries=2,
+        ),
+        now_fn=lambda: _ist(2026, 12, 14, 15, 15, 0),
+        enable_watchdogs=False,
+    )
+    _seed_open_long(runner)
+    runner._handle_tick(
+        TickEvent(
+            symbol="RELIANCE",
+            timestamp_ist=_ist(2026, 12, 14, 15, 14, 59),
+            ltp=1316.0,
+            volume_delta=100,
+            provider="upstox_v3",
+        )
+    )
+
+    # Inject persistent disk error for all retries in first enforcement call
+    persist_attempts = 0
+    orig_persist = runner._persist_runner_checkpoint
+
+    def _failing_persist() -> Path:
+        nonlocal persist_attempts
+        persist_attempts += 1
+        raise OSError("disk full")
+
+    monkeypatch.setattr(runner, "_persist_runner_checkpoint", _failing_persist)
+
+    res_fail = runner.enforce_eod_square_off(
+        trigger_source="INDEPENDENT_1515_WATCHDOG",
+        trigger_ts_ist=_ist(2026, 12, 14, 15, 15, 0),
+    )
+    assert persist_attempts == 2  # Bounded retry executed
+    assert res_fail["eod_square_off_status"] == "EOD_CHECKPOINT_PERSISTENCE_FAILED"
+    assert res_fail["eod_checkpoint_persisted"] is False
+    assert res_fail["eod_persistence_error"] == "OSError"
+    assert runner._eod_entries_blocked is True
+    assert len(runner._trades) == 1  # Exit happened once
+
+    # Now restore disk persistence and retry enforce_eod_square_off -> recovers to COMPLETED with ZERO duplicate exits
+    monkeypatch.setattr(runner, "_persist_runner_checkpoint", orig_persist)
+    res_recover = runner.enforce_eod_square_off(
+        trigger_source="INDEPENDENT_1515_WATCHDOG_RETRY",
+        trigger_ts_ist=_ist(2026, 12, 14, 15, 15, 1),
+    )
+    assert res_recover["eod_square_off_status"] == "COMPLETED"
+    assert res_recover["eod_checkpoint_persisted"] is True
+    assert res_recover["eod_persistence_error"] is None
+    assert len(runner._trades) == 1  # Still exactly 1 exit (zero duplicates!)
+
+    # Verify session summary also surfaces EOD_CHECKPOINT_PERSISTENCE_FAILED when failure persists through finally
+    runner2 = LivePaperTradingRunner(
+        adapter=_NoopAdapter(),
+        output_dir=tmp_path / "persist_fail_summary",
+        config=LivePaperConfig(initial_capital_inr=50_000.0, eod_persistence_max_retries=1),
+        now_fn=lambda: _ist(2026, 12, 14, 15, 15, 0),
+        enable_watchdogs=False,
+    )
+    _seed_open_long(runner2)
+    monkeypatch.setattr(runner2, "_persist_runner_checkpoint", _failing_persist)
+    runner2.enforce_eod_square_off(
+        trigger_source="INDEPENDENT_1515_WATCHDOG",
+        trigger_ts_ist=_ist(2026, 12, 14, 15, 15, 0),
+    )
+    summary2 = runner2.run(["RELIANCE"])
+    assert summary2.eod_square_off_status == "EOD_CHECKPOINT_PERSISTENCE_FAILED"
+    assert summary2.session_status == "EOD_CHECKPOINT_PERSISTENCE_FAILED"
+    assert summary2.eod_checkpoint_persisted is False
+    assert summary2.eod_persistence_error == "OSError"
+    assert summary2.session_interrupted is True
+    assert len(summary2.trades) == 0  # Stale/missing observation never fabricated a fill
+    assert runner2.portfolio.positions.get_position("RELIANCE") is not None  # Open quantity preserved
+
+
+def test_remed_4_adapter_shutdown_failure_telemetry_never_claims_stopped(tmp_path: Path) -> None:
+    """Finding 4: When adapter.stop() raises, adapter_stopped_at_ist stays None and STOP_FAILED is reported."""
+    import threading
+
+    clock = _FakeClock(_ist(2026, 12, 14, 15, 14, 59))
+    release_stream = threading.Event()
+    stop_called = threading.Event()
+
+    class _FailingStopAdapter(ReadOnlyTickAdapter):
+        provider_name = "upstox_v3"
+
+        def validate_credentials(self) -> None:
+            return None
+
+        def stream(self, symbols: list[str], on_tick: Any) -> None:
+            on_tick(
+                TickEvent(
+                    symbol=symbols[0],
+                    timestamp_ist=_ist(2026, 12, 14, 15, 14, 59),
+                    ltp=1319.0,
+                    volume_delta=100,
+                    provider=self.provider_name,
+                )
+            )
+            clock.set(_ist(2026, 12, 14, 15, 15, 0))
+            release_stream.wait(timeout=2.0)
+
+        def stop(self) -> None:
+            stop_called.set()
+            raise RuntimeError("transport_close_failed")
+
+    runner = LivePaperTradingRunner(
+        adapter=_FailingStopAdapter(),
+        output_dir=tmp_path / "adapter_stop_fail",
+        config=LivePaperConfig(
+            initial_capital_inr=50_000.0,
+            eod_max_observation_age_seconds=5.0,
+            watchdog_poll_interval_seconds=0.01,
+        ),
+        now_fn=clock.now,
+        enable_watchdogs=True,
+    )
+    _seed_open_long(runner)
+
+    def _drive_clock_and_release() -> None:
+        for _ in range(200):
+            if runner._eod_watchdog_triggered:
+                clock.set(_ist(2026, 12, 14, 15, 31, 0))
+                break
+            __import__("time").sleep(0.005)
+        stop_called.wait(timeout=1.5)
+        # Wait briefly for watchdog to record STOP_FAILED before ending stream
+        for _ in range(100):
+            if runner._adapter_stop_status == "STOP_FAILED":
+                break
+            __import__("time").sleep(0.005)
+        release_stream.set()
+
+    driver = threading.Thread(target=_drive_clock_and_release, daemon=True)
+    driver.start()
+    summary = runner.run(["RELIANCE"])
+    driver.join(timeout=1.0)
+
+    # Independent 15:15 square-off STILL succeeded cleanly
+    assert summary.eod_watchdog_triggered is True
+    assert summary.eod_square_off_status == "COMPLETED"
+    assert summary.eod_positions_closed == 1
+    assert len(summary.trades) == 1
+
+    # Adapter stop failure accurately reported (NEVER claims adapter stopped!)
+    assert summary.adapter_stop_attempted_at_ist == _ist(2026, 12, 14, 15, 31, 0).isoformat()
+    assert summary.adapter_stopped_at_ist is None
+    assert summary.adapter_stop_status == "STOP_FAILED"
+    assert summary.adapter_stop_error == "RuntimeError"
+
 
 
 

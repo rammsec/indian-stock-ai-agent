@@ -60,9 +60,14 @@ from trader.intelligence.chart_overlays import (
 from trader.portfolio.cost_calculator import calculate_intraday_costs
 from trader.portfolio.ledger import IntradayPaperPortfolio, round_to_nse_tick
 from trader.risk.engine import DeterministicRiskEngine, RiskState
+import shutil
+
 from trader.timing.autonomous_session_controller import (
     AutonomousLongOnlySessionController,
+    CorruptCheckpointError,
+    SUPPORTED_CHECKPOINT_SCHEMAS,
     SessionStage,
+    load_and_validate_checkpoint_file,
 )
 from trader.timing.candle_timing_agent import (
     AlignmentStatus,
@@ -107,6 +112,7 @@ class UnresolvedEODPositionError(RuntimeError):
 ADAPTER_SHUTDOWN_IST: Final[time] = time(15, 31)
 DEFAULT_EOD_MAX_OBSERVATION_AGE_SECONDS: Final[float] = 5.0
 PAPER_SIMULATION_SOURCE_NOTE: Final[str] = "PAPER_SIMULATION_LAST_OBSERVED_MARKET_DATA"
+RECONCILIATION_SCHEMA_VERSION: Final[str] = "bharatalpha_eod_reconciliation_v1"
 
 
 @dataclass(frozen=True)
@@ -131,6 +137,7 @@ class LivePaperConfig:
     short_entry_end_ist: time | None = None
     eod_max_observation_age_seconds: float = DEFAULT_EOD_MAX_OBSERVATION_AGE_SECONDS
     watchdog_poll_interval_seconds: float = 1.0
+    eod_persistence_max_retries: int = 3
 
 
 @dataclass
@@ -222,11 +229,16 @@ class LivePaperSessionSummary:
     eod_watchdog_triggered: bool = False
     eod_watchdog_triggered_at_ist: str | None = None
     eod_square_off_status: str = "NOT_TRIGGERED"
+    eod_checkpoint_persisted: bool = False
+    eod_persistence_error: str | None = None
     eod_positions_closed: int = 0
     eod_positions_unresolved: int = 0
     stale_market_observations: list[dict[str, Any]] = field(default_factory=list)
     last_valid_market_observation_timestamp: str | None = None
+    adapter_stop_attempted_at_ist: str | None = None
     adapter_stopped_at_ist: str | None = None
+    adapter_stop_status: str = "NOT_ATTEMPTED"
+    adapter_stop_error: str | None = None
     session_interrupted: bool = False
     unresolved_position_details: list[dict[str, Any]] = field(default_factory=list)
 
@@ -257,11 +269,16 @@ class LivePaperSessionSummary:
             "eod_watchdog_triggered": bool(self.eod_watchdog_triggered),
             "eod_watchdog_triggered_at_ist": self.eod_watchdog_triggered_at_ist,
             "eod_square_off_status": self.eod_square_off_status,
+            "eod_checkpoint_persisted": bool(self.eod_checkpoint_persisted),
+            "eod_persistence_error": self.eod_persistence_error,
             "eod_positions_closed": int(self.eod_positions_closed),
             "eod_positions_unresolved": int(self.eod_positions_unresolved),
             "stale_market_observations": list(self.stale_market_observations),
             "last_valid_market_observation_timestamp": self.last_valid_market_observation_timestamp,
+            "adapter_stop_attempted_at_ist": self.adapter_stop_attempted_at_ist,
             "adapter_stopped_at_ist": self.adapter_stopped_at_ist,
+            "adapter_stop_status": self.adapter_stop_status,
+            "adapter_stop_error": self.adapter_stop_error,
             "unresolved_position_details": list(self.unresolved_position_details),
             "final_risk_state": self.final_risk_state,
             "gate_rejections_count": self.gate_rejections_count,
@@ -348,7 +365,7 @@ class LivePaperTradingRunner:
         long_only_standing_mode: bool = False,
         now_fn: Callable[[], datetime] | None = None,
         enable_watchdogs: bool | None = None,
-        allow_unresolved_recovery: bool = False,
+        reconciliation_record: dict[str, Any] | Path | None = None,
     ) -> None:
         assert_paper_only_live_runner()
         self.adapter = adapter
@@ -364,7 +381,8 @@ class LivePaperTradingRunner:
             if enable_watchdogs is not None
             else (self.adapter.provider_name != "offline_replay")
         )
-        self.allow_unresolved_recovery: bool = bool(allow_unresolved_recovery)
+        self._reconciliation_record_input: dict[str, Any] | Path | None = reconciliation_record
+        self._reconciliation_audit_entry: dict[str, Any] | None = None
 
         # Mandatory 5-tier governed stack (NO private _open_positions or _equity_inr bypass!)
         self.portfolio = portfolio or IntradayPaperPortfolio(initial_capital=float(self.config.initial_capital_inr))
@@ -426,10 +444,15 @@ class LivePaperTradingRunner:
         self._last_market_observation: dict[str, dict[str, Any]] = {}
         self._last_valid_market_observation_ts: datetime | None = None
 
-        # Authoritative 15:15 EOD watchdog & unresolved-position state
+        # Authoritative 15:15 EOD watchdog state machine & unresolved-position state
         self._eod_watchdog_started: bool = False
         self._eod_watchdog_triggered: bool = False
         self._eod_watchdog_triggered_at_ist: datetime | None = None
+        self._eod_entries_blocked: bool = False
+        self._eod_positions_processed: bool = False
+        self._eod_checkpoint_persisted: bool = False
+        self._eod_persistence_error: str | None = None
+        self._eod_resolved_status: str = "NOT_TRIGGERED"
         self._eod_enforced: bool = False
         self._eod_square_off_status: str = "NOT_TRIGGERED"
         self._eod_positions_closed: int = 0
@@ -437,10 +460,13 @@ class LivePaperTradingRunner:
         self._eod_exited_symbols: set[str] = set()
         self._unresolved_eod_positions: dict[str, dict[str, Any]] = {}
         self._stale_market_observations: list[dict[str, Any]] = []
+        self._adapter_stop_attempted_at_ist: datetime | None = None
         self._adapter_stopped_at_ist: datetime | None = None
+        self._adapter_stop_status: str = "NOT_ATTEMPTED"
+        self._adapter_stop_error: str | None = None
         self._session_interrupted: bool = False
 
-        # Startup checkpoint inspection (never silently discards or invents fills for prior unresolved exposure)
+        # Startup checkpoint inspection (fails closed on corrupt/unreadable/unsupported checkpoints)
         self._startup_checkpoint_data: dict[str, Any] | None = None
         self._startup_unresolved_positions: list[dict[str, Any]] = []
         self._inspect_startup_checkpoint()
@@ -457,19 +483,11 @@ class LivePaperTradingRunner:
         return self.output_dir / "session_checkpoint.json"
 
     def _inspect_startup_checkpoint(self) -> None:
-        """Inspect the latest persisted checkpoint for unresolved or unclosed positions."""
-        ckpt: dict[str, Any] | None = None
+        """Inspect the latest persisted checkpoint; fails closed with CorruptCheckpointError on corruption."""
         if self.session_controller is not None:
             ckpt = self.session_controller.load_latest_checkpoint()
         else:
-            ckpt_path = self._checkpoint_path()
-            if ckpt_path.exists():
-                try:
-                    raw = json.loads(ckpt_path.read_text(encoding="utf-8"))
-                    if isinstance(raw, dict):
-                        ckpt = raw
-                except (OSError, json.JSONDecodeError):
-                    ckpt = None
+            ckpt = load_and_validate_checkpoint_file(self._checkpoint_path())
 
         if ckpt is None:
             return
@@ -510,6 +528,150 @@ class LivePaperTradingRunner:
                 )
 
         self._startup_unresolved_positions = unresolved
+
+    def _validate_and_record_reconciliation(self) -> dict[str, Any]:
+        """Validate an explicit, auditable operator reconciliation record for all unresolved positions.
+
+        Never creates a fabricated exit price or paper fill. Preserves the original unresolved
+        checkpoint in an immutable archive copy and appends an audit record.
+        """
+        if self._reconciliation_record_input is None:
+            unresolved_syms = [
+                f"{p.get('symbol', 'UNKNOWN')}({p.get('quantity', '?')})"
+                for p in self._startup_unresolved_positions
+            ]
+            raise UnresolvedEODPositionError(
+                "BLOCKED: Unresolved EOD or unclosed crash position(s) detected in previous "
+                f"session checkpoint ({', '.join(unresolved_syms)}). An explicit, auditable "
+                "reconciliation record matching every unresolved symbol and quantity is required."
+            )
+
+        raw_input = self._reconciliation_record_input
+        if isinstance(raw_input, Path):
+            if not raw_input.exists():
+                raise UnresolvedEODPositionError(
+                    f"RECONCILIATION_INVALID: Reconciliation record file not found: {raw_input}"
+                )
+            try:
+                rec = json.loads(raw_input.read_text(encoding="utf-8"))
+            except (OSError, json.JSONDecodeError) as exc:
+                raise UnresolvedEODPositionError(
+                    f"RECONCILIATION_INVALID: Could not parse reconciliation file ({type(exc).__name__})"
+                ) from exc
+        else:
+            rec = raw_input
+
+        if not isinstance(rec, dict):
+            raise UnresolvedEODPositionError("RECONCILIATION_INVALID: Record must be a JSON object.")
+        if rec.get("schema_version") != RECONCILIATION_SCHEMA_VERSION:
+            raise UnresolvedEODPositionError(
+                f"RECONCILIATION_INVALID: schema_version must be {RECONCILIATION_SCHEMA_VERSION!r}."
+            )
+
+        operator_id = str(rec.get("operator_id", "")).strip()
+        if not operator_id:
+            raise UnresolvedEODPositionError("RECONCILIATION_INVALID: Non-empty operator_id is required.")
+
+        reconciled_at_raw = str(rec.get("reconciled_at_ist", "")).strip()
+        if not reconciled_at_raw:
+            raise UnresolvedEODPositionError("RECONCILIATION_INVALID: reconciled_at_ist timestamp is required.")
+        try:
+            datetime.fromisoformat(reconciled_at_raw)
+        except ValueError as exc:
+            raise UnresolvedEODPositionError(
+                "RECONCILIATION_INVALID: reconciled_at_ist must be a valid ISO-8601 timestamp."
+            ) from exc
+
+        reason = str(rec.get("reason", "")).strip()
+        if not reason:
+            raise UnresolvedEODPositionError("RECONCILIATION_INVALID: Non-empty reason is required.")
+
+        rec_positions = rec.get("positions")
+        if not isinstance(rec_positions, list) or not rec_positions:
+            raise UnresolvedEODPositionError(
+                "RECONCILIATION_INVALID: positions list must explicitly cover every unresolved position."
+            )
+
+        provided_by_sym: dict[str, dict[str, Any]] = {}
+        for entry in rec_positions:
+            if not isinstance(entry, dict):
+                raise UnresolvedEODPositionError("RECONCILIATION_INVALID: Each position entry must be an object.")
+            sym = str(entry.get("symbol", "")).strip().upper()
+            if not sym:
+                raise UnresolvedEODPositionError("RECONCILIATION_INVALID: Position entry missing symbol.")
+            if sym in provided_by_sym:
+                raise UnresolvedEODPositionError(f"RECONCILIATION_INVALID: Duplicate reconciliation entry for {sym}.")
+            try:
+                qty = int(entry.get("quantity"))
+            except (TypeError, ValueError) as exc:
+                raise UnresolvedEODPositionError(
+                    f"RECONCILIATION_INVALID: Invalid quantity for {sym}."
+                ) from exc
+            if qty <= 0:
+                raise UnresolvedEODPositionError(
+                    f"RECONCILIATION_INVALID: Quantity for {sym} must be > 0."
+                )
+            decision = str(entry.get("resolution_decision", "")).strip()
+            if not decision:
+                raise UnresolvedEODPositionError(
+                    f"RECONCILIATION_INVALID: Non-empty resolution_decision is required for {sym}."
+                )
+            # Reject any attempt to inject a fabricated paper fill or synthetic exit price
+            if "fabricated_exit_price" in entry or "synthetic_fill_price" in entry:
+                raise UnresolvedEODPositionError(
+                    f"RECONCILIATION_INVALID: Fabricated exit/fill prices are prohibited ({sym})."
+                )
+            provided_by_sym[sym] = {
+                "symbol": sym,
+                "quantity": qty,
+                "resolution_decision": decision,
+            }
+
+        expected_by_sym: dict[str, int] = {}
+        for upos in self._startup_unresolved_positions:
+            sym = str(upos.get("symbol", "")).strip().upper()
+            qty = int(upos.get("quantity", 0) or 0)
+            expected_by_sym[sym] = qty
+
+        missing_syms = sorted(set(expected_by_sym.keys()) - set(provided_by_sym.keys()))
+        if missing_syms:
+            raise UnresolvedEODPositionError(
+                f"RECONCILIATION_INCOMPLETE: Missing reconciliation for unresolved symbol(s): {', '.join(missing_syms)}."
+            )
+
+        for sym, expected_qty in expected_by_sym.items():
+            got_qty = provided_by_sym[sym]["quantity"]
+            if got_qty != expected_qty:
+                raise UnresolvedEODPositionError(
+                    f"RECONCILIATION_MISMATCH: Quantity mismatch for {sym} (expected {expected_qty}, got {got_qty})."
+                )
+
+        # Preserve original unresolved checkpoint untouched in an immutable archive copy
+        ckpt_path = self._checkpoint_path()
+        archive_dir = ckpt_path.parent / "reconciled_checkpoints"
+        archive_dir.mkdir(parents=True, exist_ok=True)
+        stamp = self._now_ist().strftime("%Y%m%d_%H%M%S_%f")
+        archived_ckpt_path = archive_dir / f"session_checkpoint_{stamp}.json"
+        if ckpt_path.exists():
+            shutil.copy2(ckpt_path, archived_ckpt_path)
+
+        audit_entry: dict[str, Any] = {
+            "schema_version": RECONCILIATION_SCHEMA_VERSION,
+            "operator_id": operator_id,
+            "reconciled_at_ist": reconciled_at_raw,
+            "recorded_at_ist": self._now_ist().isoformat(),
+            "reason": reason,
+            "reconciliation_outcome": "ACCEPTED_NO_FABRICATED_FILL",
+            "positions": [provided_by_sym[s] for s in sorted(expected_by_sym.keys())],
+            "original_checkpoint_path": str(ckpt_path),
+            "original_checkpoint_archive_path": str(archived_ckpt_path),
+        }
+        audit_log = ckpt_path.parent / "reconciliation_audit.jsonl"
+        with audit_log.open("a", encoding="utf-8") as fh:
+            fh.write(json.dumps(audit_entry) + "\n")
+
+        self._reconciliation_audit_entry = audit_entry
+        return audit_entry
 
     def _update_exposure_and_drawdown_metrics(self) -> None:
         """Update observed single-stock exposure %, gross portfolio exposure %, and MTM drawdown %."""
@@ -841,82 +1003,122 @@ class LivePaperTradingRunner:
         trigger_source: str,
         trigger_ts_ist: datetime | None = None,
     ) -> dict[str, Any]:
-        """Single authoritative, idempotent 15:15 IST EOD square-off enforcement.
+        """Single authoritative, idempotent 15:15 IST EOD square-off enforcement state machine.
 
-        Operates under `self._state_lock` independently of WebSocket ticks, candle completion,
-        Central/Candle/ML agents, and telemetry. Never fabricates an exit price.
+        State machine:
+        - `NOT_TRIGGERED` -> `ENFORCEMENT_IN_PROGRESS`
+        - Processes open positions at most ONCE (zero duplicate exits across retries/threads).
+        - Blocks all new entries immediately (`_eod_entries_blocked = True`).
+        - Attempts durable checkpoint persistence with bounded retries.
+        - Transitions to `COMPLETED` / `COMPLETED_NO_OPEN_POSITIONS` / `EOD_SQUARE_OFF_INCOMPLETE`
+          ONLY after checkpoint persistence succeeds; otherwise transitions to
+          `EOD_CHECKPOINT_PERSISTENCE_FAILED` and allows safe persistence-only retry without
+          re-executing any exits.
         """
         with self._state_lock:
-            if self._eod_enforced:
+            if self._eod_positions_processed and self._eod_checkpoint_persisted:
                 return {
                     "already_enforced": True,
                     "eod_square_off_status": self._eod_square_off_status,
+                    "eod_checkpoint_persisted": True,
                     "eod_positions_closed": self._eod_positions_closed,
                     "eod_positions_unresolved": self._eod_positions_unresolved,
                 }
 
             ref_ts = (trigger_ts_ist or self._now_ist()).astimezone(IST_TZ)
+            self._eod_entries_blocked = True
             self._eod_enforced = True
             self._eod_watchdog_triggered = True
-            self._eod_watchdog_triggered_at_ist = ref_ts
-            self.execution_gate.clear_cash_reservations()
+            if self._eod_watchdog_triggered_at_ist is None:
+                self._eod_watchdog_triggered_at_ist = ref_ts
+            self._eod_square_off_status = "ENFORCEMENT_IN_PROGRESS"
 
-            for pos in list(self.portfolio.positions.values()):
-                if pos is None or pos.quantity <= 0:
-                    continue
-                sym = pos.symbol.strip().upper()
-                if sym in self._eod_exited_symbols:
-                    continue
+            if not self._eod_positions_processed:
+                self.execution_gate.clear_cash_reservations()
 
-                fresh_obs, reject_reason = self._get_fresh_market_observation(sym, ref_ts)
-                if fresh_obs is not None:
-                    obs_ts: datetime = fresh_obs["timestamp_ist"]
-                    age_sec: float = float(fresh_obs["age_seconds"])
-                    executed = self._execute_governed_exit(
-                        sym,
-                        float(fresh_obs["price"]),
-                        ref_ts,
-                        "EOD_SQUARE_OFF",
-                        is_risk_exit=True,
-                        execution_simulation_note=PAPER_SIMULATION_SOURCE_NOTE,
-                        market_observation_time_ist=obs_ts.isoformat(),
-                        watchdog_trigger_time_ist=ref_ts.isoformat(),
-                        observation_age_seconds=age_sec,
-                    )
-                    if executed:
-                        self._eod_exited_symbols.add(sym)
-                        self._eod_positions_closed += 1
+                for pos in list(self.portfolio.positions.values()):
+                    if pos is None or pos.quantity <= 0:
+                        continue
+                    sym = pos.symbol.strip().upper()
+                    if sym in self._eod_exited_symbols:
+                        continue
+
+                    fresh_obs, reject_reason = self._get_fresh_market_observation(sym, ref_ts)
+                    if fresh_obs is not None:
+                        obs_ts: datetime = fresh_obs["timestamp_ist"]
+                        age_sec: float = float(fresh_obs["age_seconds"])
+                        executed = self._execute_governed_exit(
+                            sym,
+                            float(fresh_obs["price"]),
+                            ref_ts,
+                            "EOD_SQUARE_OFF",
+                            is_risk_exit=True,
+                            execution_simulation_note=PAPER_SIMULATION_SOURCE_NOTE,
+                            market_observation_time_ist=obs_ts.isoformat(),
+                            watchdog_trigger_time_ist=ref_ts.isoformat(),
+                            observation_age_seconds=age_sec,
+                        )
+                        if executed:
+                            self._eod_exited_symbols.add(sym)
+                            self._eod_positions_closed += 1
+                        else:
+                            self._record_unresolved_position(
+                                pos,
+                                reason="GOVERNED_EXIT_REJECTED",
+                                trigger_ts_ist=ref_ts,
+                                trigger_source=trigger_source,
+                            )
                     else:
                         self._record_unresolved_position(
                             pos,
-                            reason="GOVERNED_EXIT_REJECTED",
+                            reason=reject_reason or "NO_FRESH_MARKET_OBSERVATION",
                             trigger_ts_ist=ref_ts,
                             trigger_source=trigger_source,
                         )
+
+                if self._eod_positions_unresolved > 0:
+                    self._eod_resolved_status = "EOD_SQUARE_OFF_INCOMPLETE"
+                    self._session_interrupted = True
+                elif self._eod_positions_closed > 0:
+                    self._eod_resolved_status = "COMPLETED"
                 else:
-                    self._record_unresolved_position(
-                        pos,
-                        reason=reject_reason or "NO_FRESH_MARKET_OBSERVATION",
-                        trigger_ts_ist=ref_ts,
-                        trigger_source=trigger_source,
-                    )
+                    self._eod_resolved_status = "COMPLETED_NO_OPEN_POSITIONS"
 
-            if self._eod_positions_unresolved > 0:
-                self._eod_square_off_status = "EOD_SQUARE_OFF_INCOMPLETE"
-                self._session_interrupted = True
-            elif self._eod_positions_closed > 0:
-                self._eod_square_off_status = "COMPLETED"
+                self._eod_positions_processed = True
+                self._update_exposure_and_drawdown_metrics()
+
+            # Bounded checkpoint persistence retry (NEVER reports COMPLETED before persistence succeeds)
+            max_attempts = max(1, int(self.config.eod_persistence_max_retries))
+            last_err: str | None = None
+            persisted = False
+            for _attempt in range(max_attempts):
+                try:
+                    # Write checkpoint with resolved outcome status
+                    self._eod_square_off_status = self._eod_resolved_status
+                    self._persist_runner_checkpoint()
+                    persisted = True
+                    last_err = None
+                    break
+                except Exception as exc:
+                    last_err = type(exc).__name__
+
+            if persisted:
+                self._eod_checkpoint_persisted = True
+                self._eod_persistence_error = None
+                self._eod_square_off_status = self._eod_resolved_status
             else:
-                self._eod_square_off_status = "COMPLETED_NO_OPEN_POSITIONS"
-
-            self._update_exposure_and_drawdown_metrics()
-            self._persist_runner_checkpoint()
+                self._eod_checkpoint_persisted = False
+                self._eod_persistence_error = last_err or "CHECKPOINT_PERSISTENCE_ERROR"
+                self._eod_square_off_status = "EOD_CHECKPOINT_PERSISTENCE_FAILED"
+                self._session_interrupted = True
 
             return {
                 "already_enforced": False,
                 "trigger_source": trigger_source,
                 "trigger_ts_ist": ref_ts.isoformat(),
                 "eod_square_off_status": self._eod_square_off_status,
+                "eod_checkpoint_persisted": self._eod_checkpoint_persisted,
+                "eod_persistence_error": self._eod_persistence_error,
                 "eod_positions_closed": self._eod_positions_closed,
                 "eod_positions_unresolved": self._eod_positions_unresolved,
             }
@@ -1365,8 +1567,17 @@ class LivePaperTradingRunner:
                     self.adapter.provider_name != "offline_replay"
                     and ts_ist.time() >= time(15, 30)
                 ):
-                    self._adapter_stopped_at_ist = ts_ist
-                    self.adapter.stop()
+                    if self._adapter_stop_attempted_at_ist is None:
+                        self._adapter_stop_attempted_at_ist = ts_ist
+                    try:
+                        self.adapter.stop()
+                    except Exception as exc:
+                        self._adapter_stop_status = "STOP_FAILED"
+                        self._adapter_stop_error = type(exc).__name__
+                    else:
+                        self._adapter_stopped_at_ist = ts_ist
+                        self._adapter_stop_status = "STOPPED"
+                        self._adapter_stop_error = None
                 return
 
             if self._active_session_date is None:
@@ -1420,26 +1631,27 @@ class LivePaperTradingRunner:
             now_ist = self._now_ist()
             if now_ist.time() >= ADAPTER_SHUTDOWN_IST:
                 with self._state_lock:
-                    if self._adapter_stopped_at_ist is None:
-                        self._adapter_stopped_at_ist = now_ist
+                    if self._adapter_stop_attempted_at_ist is None:
+                        self._adapter_stop_attempted_at_ist = now_ist
                 try:
                     self.adapter.stop()
-                except Exception:
-                    pass
+                except Exception as exc:
+                    with self._state_lock:
+                        self._adapter_stop_status = "STOP_FAILED"
+                        self._adapter_stop_error = type(exc).__name__
+                    return
+                stopped_at = self._now_ist()
+                with self._state_lock:
+                    self._adapter_stopped_at_ist = stopped_at
+                    self._adapter_stop_status = "STOPPED"
+                    self._adapter_stop_error = None
                 return
 
     def run(self, symbols: Iterable[str]) -> LivePaperSessionSummary:
         """Stream read-only ticks, evaluate closed 1m bars via MandatoryExecutionGate, and archive."""
         assert_paper_only_live_runner()
-        if self._startup_unresolved_positions and not self.allow_unresolved_recovery:
-            unresolved_syms = [
-                str(p.get("symbol", "UNKNOWN")) for p in self._startup_unresolved_positions
-            ]
-            raise UnresolvedEODPositionError(
-                "BLOCKED: Unresolved EOD or unclosed crash position(s) detected in previous "
-                f"session checkpoint ({', '.join(unresolved_syms)}). Explicit reconciliation "
-                "is required before starting a new session."
-            )
+        if self._startup_unresolved_positions:
+            self._validate_and_record_reconciliation()
 
         clean_symbols = [
             part.strip().upper()
@@ -1604,10 +1816,14 @@ class LivePaperTradingRunner:
                     if (
                         self.session_controller.stage != SessionStage.HALTED_OR_INTERRUPTED
                         and self._eod_positions_unresolved == 0
+                        and self._eod_square_off_status != "EOD_CHECKPOINT_PERSISTENCE_FAILED"
                         and not interrupted_flag
                     ):
                         self.session_controller.stage = SessionStage.COMPLETED
-                    elif self._eod_positions_unresolved > 0:
+                    elif (
+                        self._eod_positions_unresolved > 0
+                        or self._eod_square_off_status == "EOD_CHECKPOINT_PERSISTENCE_FAILED"
+                    ):
                         self.session_controller.interrupted = True
                         self.session_controller.stage = SessionStage.HALTED_OR_INTERRUPTED
                     interrupted_flag = bool(
@@ -1615,13 +1831,36 @@ class LivePaperTradingRunner:
                         or self.session_controller.interrupted
                         or self.session_controller.stage == SessionStage.HALTED_OR_INTERRUPTED
                     )
-                    self._persist_runner_checkpoint()
+                    try:
+                        self._persist_runner_checkpoint()
+                        if self._eod_enforced and not self._eod_checkpoint_persisted:
+                            self._eod_checkpoint_persisted = True
+                            self._eod_persistence_error = None
+                            self._eod_square_off_status = self._eod_resolved_status
+                    except Exception as exc:
+                        self._eod_checkpoint_persisted = False
+                        self._eod_persistence_error = type(exc).__name__
+                        self._eod_square_off_status = "EOD_CHECKPOINT_PERSISTENCE_FAILED"
+                        interrupted_flag = True
                     ctrl_summary = self.session_controller.summary_dict()
                     self.session_controller.release_lock()
                 elif self._unresolved_eod_positions or self._eod_enforced:
-                    self._persist_runner_checkpoint()
+                    try:
+                        self._persist_runner_checkpoint()
+                        if self._eod_enforced and not self._eod_checkpoint_persisted:
+                            self._eod_checkpoint_persisted = True
+                            self._eod_persistence_error = None
+                            self._eod_square_off_status = self._eod_resolved_status
+                    except Exception as exc:
+                        self._eod_checkpoint_persisted = False
+                        self._eod_persistence_error = type(exc).__name__
+                        self._eod_square_off_status = "EOD_CHECKPOINT_PERSISTENCE_FAILED"
+                        interrupted_flag = True
 
-                if self._eod_positions_unresolved > 0:
+                if self._eod_square_off_status == "EOD_CHECKPOINT_PERSISTENCE_FAILED":
+                    sess_status = "EOD_CHECKPOINT_PERSISTENCE_FAILED"
+                    interrupted_flag = True
+                elif self._eod_positions_unresolved > 0:
                     sess_status = "EOD_SQUARE_OFF_INCOMPLETE"
                     interrupted_flag = True
                 elif interrupted_flag:
@@ -1683,6 +1922,8 @@ class LivePaperTradingRunner:
                         else None
                     ),
                     eod_square_off_status=self._eod_square_off_status,
+                    eod_checkpoint_persisted=self._eod_checkpoint_persisted,
+                    eod_persistence_error=self._eod_persistence_error,
                     eod_positions_closed=self._eod_positions_closed,
                     eod_positions_unresolved=self._eod_positions_unresolved,
                     stale_market_observations=list(self._stale_market_observations),
@@ -1691,11 +1932,18 @@ class LivePaperTradingRunner:
                         if self._last_valid_market_observation_ts is not None
                         else None
                     ),
+                    adapter_stop_attempted_at_ist=(
+                        self._adapter_stop_attempted_at_ist.isoformat()
+                        if self._adapter_stop_attempted_at_ist is not None
+                        else None
+                    ),
                     adapter_stopped_at_ist=(
                         self._adapter_stopped_at_ist.isoformat()
                         if self._adapter_stopped_at_ist is not None
                         else None
                     ),
+                    adapter_stop_status=self._adapter_stop_status,
+                    adapter_stop_error=self._adapter_stop_error,
                     session_interrupted=interrupted_flag,
                     unresolved_position_details=list(self._unresolved_eod_positions.values()),
                 )

@@ -65,6 +65,81 @@ _UPSTOX_ENV_KEYS: Final[tuple[str, ...]] = (
 )
 
 
+SUPPORTED_CHECKPOINT_SCHEMAS: Final[frozenset[str]] = frozenset(
+    {
+        "autonomous_long_only_checkpoint_v1",
+        "autonomous_long_only_checkpoint_v2",
+        "live_paper_runner_checkpoint_v2",
+    }
+)
+
+
+class CorruptCheckpointError(RuntimeError):
+    """Raised when an existing session checkpoint is unreadable, malformed, truncated, or unsupported."""
+
+    def __init__(self, category: str, checkpoint_path: Path, detail: str = "") -> None:
+        self.category = category
+        self.checkpoint_path = str(checkpoint_path)
+        msg = f"{category}: checkpoint={checkpoint_path}"
+        if detail:
+            msg = f"{msg} ({detail})"
+        super().__init__(msg)
+
+
+def load_and_validate_checkpoint_file(target_path: Path) -> dict[str, Any] | None:
+    """Load and validate a session checkpoint file, failing closed on any corruption.
+
+    - Returns `None` ONLY when the checkpoint file genuinely does not exist (first-run path).
+    - Raises `CorruptCheckpointError` if the file exists but cannot be read, contains
+      malformed/truncated JSON, is not a JSON object, or has an unsupported `schema_version`.
+    - Never overwrites, deletes, or silently repairs the checkpoint file.
+    - Never includes raw file contents, credentials, or tokens in error messages.
+    """
+    if not target_path.exists():
+        return None
+    try:
+        raw_text = target_path.read_text(encoding="utf-8")
+    except OSError as exc:
+        raise CorruptCheckpointError(
+            "CHECKPOINT_READ_ERROR",
+            target_path,
+            detail=type(exc).__name__,
+        ) from exc
+
+    if not raw_text.strip():
+        raise CorruptCheckpointError(
+            "CHECKPOINT_MALFORMED_JSON",
+            target_path,
+            detail="empty_or_truncated_file",
+        )
+
+    try:
+        data = json.loads(raw_text)
+    except json.JSONDecodeError as exc:
+        raise CorruptCheckpointError(
+            "CHECKPOINT_MALFORMED_JSON",
+            target_path,
+            detail=f"JSONDecodeError:line={exc.lineno}:col={exc.colno}",
+        ) from exc
+
+    if not isinstance(data, dict):
+        raise CorruptCheckpointError(
+            "CHECKPOINT_INVALID_STRUCTURE",
+            target_path,
+            detail=f"expected_object_got_{type(data).__name__}",
+        )
+
+    schema = data.get("schema_version")
+    if not isinstance(schema, str) or schema not in SUPPORTED_CHECKPOINT_SCHEMAS:
+        raise CorruptCheckpointError(
+            "CHECKPOINT_UNSUPPORTED_SCHEMA",
+            target_path,
+            detail=f"schema_version={schema!r}",
+        )
+
+    return data
+
+
 class SessionStage(str, Enum):
     """Lifecycle stages for an autonomous long-only paper-trading session."""
 
@@ -770,20 +845,11 @@ class AutonomousLongOnlySessionController:
         return target_path
 
     def load_latest_checkpoint(self) -> dict[str, Any] | None:
-        """Load the latest persisted checkpoint regardless of session date (for unresolved-exposure recovery)."""
-        target_path = self.output_dir / "session_checkpoint.json"
-        if not target_path.exists():
-            return None
-        try:
-            data = json.loads(target_path.read_text(encoding="utf-8"))
-        except (OSError, json.JSONDecodeError):
-            return None
-        if not isinstance(data, dict):
-            return None
-        return data
+        """Load and validate the latest persisted checkpoint (fails closed on corruption)."""
+        return load_and_validate_checkpoint_file(self.output_dir / "session_checkpoint.json")
 
     def load_checkpoint(self) -> dict[str, Any] | None:
-        """Load today's checkpoint if present and matching `self.session_date`."""
+        """Load today's checkpoint if present and matching `self.session_date` (fails closed on corruption)."""
         data = self.load_latest_checkpoint()
         if data is None:
             return None
