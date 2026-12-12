@@ -117,14 +117,18 @@ def evaluate_candle_cross_agent_learning(ledger: UnifiedPerformanceLedger) -> di
     8. ``execution_agent_rejected_unsuitable_entry``
     """
     preds = {p.prediction_id: p for p in ledger.list_predictions()}
-    outcomes = [o for o in ledger.list_outcomes() if o.outcome_status == "MATURED"]
+    all_matured = [o for o in ledger.list_outcomes() if o.outcome_status == "MATURED"]
 
-    buckets: dict[tuple[str, str, str], dict[str, tuple[AgentPredictionRecord, AgentOutcomeRecord]]] = defaultdict(dict)
-    for o in outcomes:
+    genuine_buckets: dict[tuple[str, str, str], dict[str, tuple[AgentPredictionRecord, AgentOutcomeRecord]]] = defaultdict(dict)
+    synthetic_baseline_outcomes = 0
+    for o in all_matured:
         p = preds.get(o.prediction_id)
         if p is None:
             continue
-        buckets[(o.symbol, p.observation_date, o.horizon)][p.agent_id] = (p, o)
+        if p.record_source == "SYNTHETIC_BASELINE" or o.record_source == "SYNTHETIC_BASELINE":
+            synthetic_baseline_outcomes += 1
+            continue
+        genuine_buckets[(o.symbol, p.observation_date, o.horizon)][p.agent_id] = (p, o)
 
     cases: dict[str, list[dict[str, Any]]] = {
         "candle_correct_central_wrong": [],
@@ -139,12 +143,14 @@ def evaluate_candle_cross_agent_learning(ledger: UnifiedPerformanceLedger) -> di
     peer_comparisons: dict[str, dict[str, int]] = defaultdict(
         lambda: {"co_evaluated": 0, "candle_right_peer_wrong": 0, "candle_wrong_peer_right": 0, "both_right": 0, "both_wrong": 0}
     )
+    genuine_central_co_evals = 0
 
-    for (sym, obs_date, horizon), agents_map in sorted(buckets.items()):
+    for (sym, obs_date, horizon), agents_map in sorted(genuine_buckets.items()):
         candle_pair = agents_map.get("candle_timing_agent")
         central_pair = agents_map.get("central_directional_agent")
 
         if candle_pair is not None and central_pair is not None:
+            genuine_central_co_evals += 1
             cp, co = candle_pair
             cent_p, cent_o = central_pair
             rec_ref = {
@@ -175,7 +181,7 @@ def evaluate_candle_cross_agent_learning(ledger: UnifiedPerformanceLedger) -> di
                 elif (cent_o.is_correct is True and co.actual_return_pct >= 0.50) or co.missed_opportunity:
                     cases["candle_missed_profit_despite_correct_central"].append(rec_ref)
 
-        # Pairwise comparison of Candle against every other directional peer (Quant, Market, Central)
+        # Pairwise comparison of Candle against every other genuine directional peer
         if candle_pair is not None:
             _, co = candle_pair
             for aid, (_, peer_o) in agents_map.items():
@@ -224,7 +230,12 @@ def evaluate_candle_cross_agent_learning(ledger: UnifiedPerformanceLedger) -> di
                         }
                     )
 
+    central_status = "AVAILABLE" if genuine_central_co_evals > 0 else "CENTRAL_COMPARISON_UNAVAILABLE"
+
     return {
+        "central_comparison_status": central_status,
+        "genuine_central_co_evaluations": genuine_central_co_evals,
+        "excluded_synthetic_baseline_outcomes": synthetic_baseline_outcomes,
         "case_counts": {k: len(v) for k, v in cases.items()},
         "cases": cases,
         "peer_comparisons": dict(sorted(peer_comparisons.items())),

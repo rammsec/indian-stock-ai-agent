@@ -48,10 +48,14 @@ class CandleLedgerBridge:
         *,
         council: Optional[BharatAlphaIntelligenceCouncil] = None,
         default_horizon: HorizonName = "INTRADAY_BAR",
+        default_record_source: str = "LIVE_PAPER",
+        default_session_type: Optional[str] = None,
     ) -> None:
         self.ledger = ledger
         self.council = council
         self.default_horizon = default_horizon
+        self.default_record_source = default_record_source
+        self.default_session_type = default_session_type
 
     def make_pre_central_hook(
         self,
@@ -59,6 +63,8 @@ class CandleLedgerBridge:
         horizon: Optional[HorizonName] = None,
         market_regime: Optional[str] = None,
         nifty_direction: Optional[DirectionAssessment] = None,
+        record_source: Optional[str] = None,
+        session_type: Optional[str] = None,
         record_observation: bool = False,
     ):
         """Return a callback suitable for ``CandleTimingAgent(on_independent_report=...)``.
@@ -67,6 +73,8 @@ class CandleLedgerBridge:
         ``CandleTimingAgent`` compares it against ``DirectionalHypothesis``.
         """
         h = horizon or self.default_horizon
+        src = record_source or self.default_record_source
+        stype = session_type or self.default_session_type
 
         def _hook(report: Any) -> None:
             pred, obs = adapt_independent_candle_report(
@@ -74,6 +82,8 @@ class CandleLedgerBridge:
                 horizon=h,
                 market_regime=market_regime,
                 nifty_direction=nifty_direction,
+                record_source=src,
+                session_type=stype,
             )
             self.ledger.record_prediction(pred)
             if record_observation:
@@ -92,12 +102,18 @@ class CandleLedgerBridge:
         horizon: Optional[HorizonName] = None,
         market_regime: Optional[str] = None,
         nifty_direction: Optional[DirectionAssessment] = None,
+        record_source: Optional[str] = None,
+        central_record_source: Optional[str] = None,
+        session_type: Optional[str] = None,
         convene_council: bool = True,
         has_open_position: bool = False,
         prediction_timestamp: Optional[datetime] = None,
     ) -> BridgedEvaluationRecords:
         """Persist independent Central + Candle records, observation context, and optional shadow Council decision."""
         h = horizon or self.default_horizon
+        src = record_source or self.default_record_source
+        central_src = central_record_source or src
+        stype = session_type or self.default_session_type
         regime = market_regime
         if regime is None and central_hypothesis is not None:
             regime = getattr(central_hypothesis, "market_regime", None) or getattr(central_hypothesis, "regime", None)
@@ -116,6 +132,8 @@ class CandleLedgerBridge:
                 central_hypothesis,
                 prediction_timestamp=prediction_timestamp,
                 horizon=h,
+                record_source=central_src,
+                session_type=stype,
             )
             central_pred, _ = self.ledger.record_prediction(central_pred)
 
@@ -127,27 +145,30 @@ class CandleLedgerBridge:
             structure=structure,
             nifty_direction=nifty_direction,
             final_execution_decision=final_exec_str,
+            record_source=src,
+            session_type=stype,
         )
-        # Note: if pre-central hook already recorded the independent prediction at the exact
-        # same (agent_id, version, symbol, ts, horizon), preserve that original immutable record!
+        # Preserve original pre-central immutable independent prediction if already recorded
         existing = self.ledger.get_prediction(candle_pred.prediction_id)
         if existing is not None:
             stored_candle_pred = existing
-            # Link observation to the immutable original prediction_id
-            candle_obs = candle_obs.model_copy(
-                update={"prediction_id": existing.prediction_id, "observation_id": "", "content_hash": ""}
+            candle_obs = CandleObservationRecord.model_validate(
+                {
+                    **candle_obs.model_dump(exclude={"observation_id", "content_hash"}),
+                    "prediction_id": existing.prediction_id,
+                }
             )
-            candle_obs = CandleObservationRecord.model_validate(candle_obs.model_dump(exclude={"observation_id", "content_hash"}))
         else:
             stored_candle_pred, _ = self.ledger.record_prediction(candle_pred)
 
         council_res: Optional[CouncilDeliberationResult] = None
         if convene_council and self.council is not None:
             inputs: list[AgentPredictionRecord] = [stored_candle_pred]
-            if central_pred is not None:
+            # Never feed SYNTHETIC_BASELINE into genuine Council deliberation
+            if central_pred is not None and central_pred.record_source != "SYNTHETIC_BASELINE":
                 inputs.append(central_pred)
             if extra_predictions:
-                inputs.extend(extra_predictions)
+                inputs.extend(p for p in extra_predictions if p.record_source != "SYNTHETIC_BASELINE")
             council_res = self.council.deliberate(
                 symbol=stored_candle_pred.symbol,
                 horizon=h,
@@ -155,7 +176,6 @@ class CandleLedgerBridge:
                 decision_timestamp=stored_candle_pred.prediction_timestamp,
                 has_open_position=has_open_position,
             )
-            # Attach council_decision_id onto the observation record (without mutating prediction)
             candle_obs = CandleObservationRecord.model_validate(
                 {
                     **candle_obs.model_dump(exclude={"observation_id", "content_hash"}),

@@ -356,6 +356,8 @@ def settle_daily_predictions(
             stop_loss_effective=diag["stop_loss_effective"],
             false_breakout=diag["false_breakout"],
             failed_reversal=diag["failed_reversal"],
+            record_source=pred.record_source,
+            data_version=pred.data_version,
             outcome_status="MATURED",
         )
         stored, inserted = ledger.record_outcome(outcome, sync_parquet=False)
@@ -464,6 +466,8 @@ def settle_intraday_prediction(
         stop_loss_effective=diag["stop_loss_effective"],
         false_breakout=diag["false_breakout"],
         failed_reversal=diag["failed_reversal"],
+        record_source=prediction.record_source,
+        data_version=prediction.data_version,
         outcome_status="MATURED",
     )
     stored, inserted = ledger.record_outcome(outcome, sync_parquet=True)

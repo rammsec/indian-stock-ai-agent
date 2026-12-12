@@ -216,9 +216,15 @@ def adapt_central_directional_hypothesis(
     prediction_timestamp: Optional[datetime] = None,
     horizon: HorizonName = "INTRADAY_SESSION",
     agent_version: str = "1.0.0",
+    record_source: str = "LIVE_PAPER",
+    session_type: Optional[str] = None,
     data_references: tuple[str, ...] = ("trader/timing/central_directional_agent.py",),
 ) -> AgentPredictionRecord:
-    """Adapt a ``CentralDirectionalAgent`` ``DirectionalHypothesis`` (read-only)."""
+    """Adapt a ``CentralDirectionalAgent`` ``DirectionalHypothesis`` (read-only).
+
+    If ``record_source == 'SYNTHETIC_BASELINE'``, uses ``agent_id='synthetic_central_baseline'``
+    so synthetic baselines can NEVER contaminate genuine ``central_directional_agent`` statistics.
+    """
     as_of = _parse_iso_ts(getattr(hypothesis, "as_of_ist", None), prediction_timestamp or datetime.now(IST))
     pred_ts = _to_tz(prediction_timestamp, as_of)
     cutoff_ts = min(as_of, pred_ts)
@@ -238,8 +244,10 @@ def adapt_central_directional_hypothesis(
     else:
         evidence = ()
 
+    agent_id = "synthetic_central_baseline" if record_source == "SYNTHETIC_BASELINE" else "central_directional_agent"
+
     return AgentPredictionRecord(
-        agent_id="central_directional_agent",
+        agent_id=agent_id,
         agent_version=agent_version,
         pillar="PRICE_ACTION",
         symbol=symbol,
@@ -254,7 +262,7 @@ def adapt_central_directional_hypothesis(
             getattr(hypothesis, "confidence_calibration_status", "UNCALIBRATED")
         ),
         expected_return_pct=getattr(hypothesis, "expected_next_day_return_pct", None),
-        action_recommendation=f"CENTRAL_{direction}",
+        action_recommendation=f"SYNTHETIC_{direction}" if record_source == "SYNTHETIC_BASELINE" else f"CENTRAL_{direction}",
         supporting_evidence=evidence,
         features_and_indicators={
             "prob_next_day_up": getattr(hypothesis, "prob_next_day_up", None),
@@ -264,7 +272,9 @@ def adapt_central_directional_hypothesis(
         market_regime=str(regime) if regime is not None else None,
         validity_period_minutes=480,
         data_references=data_references,
-        model_or_strategy_version=f"central_directional:{agent_version}",
+        model_or_strategy_version=f"{agent_id}:{agent_version}",
+        record_source=record_source,  # type: ignore[arg-type]
+        session_type=session_type,
         independent_before_collaboration=True,
     )
 
@@ -277,6 +287,8 @@ def adapt_independent_candle_report(
     market_regime: Optional[str] = None,
     nifty_direction: Optional[DirectionAssessment] = None,
     structure: Any = None,
+    record_source: str = "LIVE_PAPER",
+    session_type: Optional[str] = None,
     agent_version: str = "1.0.0",
     data_references: tuple[str, ...] = ("trader/timing/candle_intelligence.py",),
 ) -> tuple[AgentPredictionRecord, CandleObservationRecord]:
@@ -356,6 +368,8 @@ def adapt_independent_candle_report(
         validity_period_minutes=60,
         data_references=data_references,
         model_or_strategy_version=f"candle_intelligence:{agent_version}",
+        record_source=record_source,  # type: ignore[arg-type]
+        session_type=session_type,
         independent_before_collaboration=True,
     )
 
@@ -387,6 +401,7 @@ def adapt_independent_candle_report(
         above_ema_21=above_ema_21,
         quality_score=conf_val,
         reference_price=ref_price,
+        record_source=record_source,  # type: ignore[arg-type]
     )
     return pred_rec, obs_rec
 
@@ -404,6 +419,8 @@ def adapt_candle_timing_assessment(
     nifty_direction: Optional[DirectionAssessment] = None,
     final_execution_decision: Optional[str] = None,
     council_decision_id: Optional[str] = None,
+    record_source: str = "LIVE_PAPER",
+    session_type: Optional[str] = None,
     agent_version: str = "1.0.0",
     data_references: tuple[str, ...] = ("trader/timing/candle_timing_agent.py",),
 ) -> tuple[AgentPredictionRecord, CandleObservationRecord]:
@@ -539,6 +556,8 @@ def adapt_candle_timing_assessment(
         validity_period_minutes=60,
         data_references=data_references,
         model_or_strategy_version=f"candle_timing:{agent_version}",
+        record_source=record_source,  # type: ignore[arg-type]
+        session_type=session_type,
         independent_before_collaboration=True,
     )
 
@@ -574,6 +593,7 @@ def adapt_candle_timing_assessment(
         stop_loss=float(stop_loss) if isinstance(stop_loss, (int, float)) and not isinstance(stop_loss, bool) else None,
         target_price=float(target_price) if isinstance(target_price, (int, float)) and not isinstance(target_price, bool) else None,
         risk_reward_ratio=float(rr_ratio) if isinstance(rr_ratio, (int, float)) and not isinstance(rr_ratio, bool) else None,
+        record_source=record_source,  # type: ignore[arg-type]
     )
     return pred_rec, obs_rec
 

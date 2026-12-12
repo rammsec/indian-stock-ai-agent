@@ -22,7 +22,17 @@ PillarName = Literal["QUANTITATIVE", "PRICE_ACTION", "MARKET", "EXECUTION", "RIS
 HorizonName = Literal["INTRADAY_BAR", "INTRADAY_SESSION", "1D", "3D", "5D", "10D"]
 DirectionAssessment = Literal["BULLISH", "BEARISH", "NEUTRAL"]
 CouncilDecisionAction = Literal["BUY", "HOLD", "WAIT", "NO TRADE", "EXIT"]
-OutcomeStatus = Literal["MATURED", "INVALID", "UNAVAILABLE"]
+OutcomeStatus = Literal["MATURED", "INVALID", "UNAVAILABLE", "NOT_SETTLED", "DATA_UNAVAILABLE"]
+RecordSource = Literal["LIVE_PAPER", "HISTORICAL_REAL_AGENT", "OFFLINE_REPLAY", "SYNTHETIC_BASELINE"]
+LifecycleState = Literal[
+    "CREATED",
+    "RECORDED",
+    "PENDING_SETTLEMENT",
+    "MATURED",
+    "SETTLED",
+    "EVALUATED",
+    "DATA_UNAVAILABLE",
+]
 
 
 def _require_tz_aware(dt: datetime, field_name: str) -> datetime:
@@ -86,6 +96,9 @@ class AgentPredictionRecord(BaseModel):
     expires_at: Optional[datetime] = None
     data_references: tuple[str, ...] = Field(default_factory=tuple)
     model_or_strategy_version: str = Field(min_length=1)
+    record_source: RecordSource = Field(default="LIVE_PAPER")
+    session_type: Optional[str] = None
+    data_version: Optional[str] = None
     independent_before_collaboration: bool = Field(default=True)
     content_hash: str = Field(default="")
 
@@ -182,6 +195,8 @@ class AgentOutcomeRecord(BaseModel):
     stop_loss_effective: Optional[bool] = None
     false_breakout: Optional[bool] = None
     failed_reversal: Optional[bool] = None
+    record_source: RecordSource = Field(default="LIVE_PAPER")
+    data_version: Optional[str] = None
     outcome_status: OutcomeStatus = "MATURED"
     content_hash: str = Field(default="")
 
@@ -324,6 +339,7 @@ class CandleObservationRecord(BaseModel):
     stop_loss: Optional[float] = None
     target_price: Optional[float] = None
     risk_reward_ratio: Optional[float] = None
+    record_source: RecordSource = Field(default="LIVE_PAPER")
     content_hash: str = Field(default="")
 
     @field_validator("symbol")
