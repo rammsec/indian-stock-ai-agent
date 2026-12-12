@@ -80,7 +80,7 @@ BytesFetcherFn = Callable[[str, float], bytes]
 
 def _default_fetch_bytes(url: str, timeout: float) -> bytes:
     assert_read_only_upstox_url(url)
-    resp = httpx.get(url, timeout=timeout, follow_redirects=True)
+    resp = httpx.get(url, timeout=timeout, follow_redirects=False)
     resp.raise_for_status()
     return resp.content
 
@@ -117,6 +117,7 @@ class UpstoxInstrumentMaster:
 
         self._by_symbol: dict[str, UpstoxInstrumentRecord] = {}
         self._by_key: dict[str, UpstoxInstrumentRecord] = {}
+        self._ambiguous_symbols: dict[str, list[str]] = {}
         self._loaded_at_ist: datetime | None = None
 
         if records is not None:
@@ -137,6 +138,7 @@ class UpstoxInstrumentMaster:
     def _index_records(self, raw_records: Sequence[dict[str, Any]]) -> None:
         by_symbol: dict[str, UpstoxInstrumentRecord] = {}
         by_key: dict[str, UpstoxInstrumentRecord] = {}
+        ambiguous: dict[str, list[str]] = {}
 
         for row in raw_records:
             if not isinstance(row, dict):
@@ -168,14 +170,24 @@ class UpstoxInstrumentMaster:
                 security_type=security_type,
             )
 
-            # Prefer NORMAL security_type if a duplicate trading_symbol exists
             existing = by_symbol.get(trading_symbol)
-            if existing is None or (existing.security_type != "NORMAL" and rec.security_type == "NORMAL"):
+            if existing is None:
                 by_symbol[trading_symbol] = rec
+            elif existing.security_type != "NORMAL" and rec.security_type == "NORMAL":
+                by_symbol[trading_symbol] = rec
+            elif (
+                existing.security_type == "NORMAL"
+                and rec.security_type == "NORMAL"
+                and existing.instrument_key != rec.instrument_key
+            ):
+                keys = ambiguous.setdefault(trading_symbol, [existing.instrument_key])
+                if rec.instrument_key not in keys:
+                    keys.append(rec.instrument_key)
             by_key[instrument_key] = rec
 
         self._by_symbol = by_symbol
         self._by_key = by_key
+        self._ambiguous_symbols = ambiguous
         self._loaded_at_ist = datetime.now(IST_TZ)
 
     def load(self, *, force_refresh: bool = False) -> int:
@@ -201,6 +213,7 @@ class UpstoxInstrumentMaster:
             logging.INFO,
             "upstox_instrument_master_loaded",
             nse_eq_count=len(self._by_symbol),
+            ambiguous_symbol_count=len(self._ambiguous_symbols),
             source_url=self.master_url,
         )
         return len(self._by_symbol)
@@ -221,6 +234,12 @@ class UpstoxInstrumentMaster:
                 )
             cleaned = sym.strip()
         cleaned = cleaned.removesuffix(".NS")
+
+        if cleaned in self._ambiguous_symbols:
+            raise UpstoxInstrumentResolutionError(
+                f"Ambiguous NSE_EQ NORMAL instrument mapping for {cleaned!r}: "
+                f"{', '.join(self._ambiguous_symbols[cleaned])}"
+            )
 
         rec = self._by_symbol.get(cleaned)
         if rec is None:

@@ -149,7 +149,7 @@ HttpGetFn = Callable[[str, dict[str, str], float], tuple[int, dict[str, Any]]]
 
 def _default_http_get(url: str, headers: dict[str, str], timeout: float) -> tuple[int, dict[str, Any]]:
     assert_read_only_upstox_url(url)
-    resp = httpx.get(url, headers=headers, timeout=timeout)
+    resp = httpx.get(url, headers=headers, timeout=timeout, follow_redirects=False)
     try:
         body = resp.json()
     except Exception:

@@ -718,7 +718,7 @@ class LivePaperTradingRunner:
                 if (
                     want_side == "SELL"
                     and self.config.short_entry_end_ist is not None
-                    and t_ist >= self.config.short_entry_end_ist
+                    and ts_close.time() >= self.config.short_entry_end_ist
                 ):
                     want_side = None
 
@@ -727,6 +727,7 @@ class LivePaperTradingRunner:
                     want_side = None
 
                 if want_side is not None:
+                    assert_paper_only_live_runner()
                     entry_px = round_to_nse_tick(bar.close)
                     stop_dist = max(1.5 * atr, entry_px * 0.0025)
                     target_dist = self.config.rr_target * stop_dist

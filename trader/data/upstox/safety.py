@@ -5,8 +5,10 @@ HARD SAFETY INVARIANTS:
 - LIVE_ORDERS_ENABLED = False
 - LIVE_TRADING_ENABLED = False
 - READ_ONLY_MODE = True
-- Zero order-placement, order-modification, order-cancellation, or HFT endpoints allowed.
-- Secrets (API key, API secret, access token, bearer headers) are NEVER logged or exposed.
+- Strict positive allowlist for Upstox hosts and read-only endpoints only.
+- Rejects userinfo, non-443 ports, encoded path traversal, redirects, and any order/HFT path.
+- Secrets (API key, API secret, access token, bearer headers, JWTs, query auth codes)
+  are NEVER logged or exposed.
 """
 
 from __future__ import annotations
@@ -14,10 +16,11 @@ from __future__ import annotations
 import json
 import logging
 import os
+import posixpath
 import re
 from datetime import datetime
 from typing import Any, Final
-from urllib.parse import urlparse
+from urllib.parse import unquote, urlparse
 
 from trader.config import IST_TZ
 
@@ -26,7 +29,7 @@ LIVE_ORDERS_ENABLED: Final[bool] = False
 LIVE_TRADING_ENABLED: Final[bool] = False
 READ_ONLY_MODE: Final[bool] = True
 
-# Strictly read-only Upstox hosts and path prefixes permitted by BharatAlpha.
+# Strictly read-only Upstox hosts permitted by BharatAlpha.
 ALLOWED_UPSTOX_HTTP_HOSTS: Final[frozenset[str]] = frozenset(
     {
         "api.upstox.com",
@@ -34,7 +37,25 @@ ALLOWED_UPSTOX_HTTP_HOSTS: Final[frozenset[str]] = frozenset(
     }
 )
 
-# Order/trading paths and hosts that must NEVER be called under any circumstances.
+# Strict positive path allowlist per host (normalized & percent-decoded).
+ALLOWED_API_EXACT_PATHS: Final[frozenset[str]] = frozenset(
+    {
+        "/v2/user/profile",
+        "/v3/feed/market-data-feed/authorize",
+    }
+)
+ALLOWED_API_PATH_PREFIXES: Final[tuple[str, ...]] = (
+    "/v3/historical-candle/",
+)
+ALLOWED_ASSETS_PATH_PREFIXES: Final[tuple[str, ...]] = (
+    "/market-quote/instruments/",
+)
+ALLOWED_WSS_PATH_PREFIXES: Final[tuple[str, ...]] = (
+    "/market-data-feeder/v3/",
+    "/feeds",
+)
+
+# Defense-in-depth denylist for order/trading paths and hosts.
 FORBIDDEN_PATH_FRAGMENTS: Final[tuple[str, ...]] = (
     "/order",
     "/orders",
@@ -47,7 +68,11 @@ FORBIDDEN_PATH_FRAGMENTS: Final[tuple[str, ...]] = (
 )
 
 _BEARER_RE = re.compile(r"(Bearer\s+)[A-Za-z0-9._\-~+/]+=*", re.IGNORECASE)
-_CODE_QUERY_RE = re.compile(r"([?&](?:code|token|access_token|api_key|api_secret)=)[^&\s]+", re.IGNORECASE)
+_CODE_QUERY_RE = re.compile(
+    r"([?&](?:code|token|access_token|api_key|api_secret|requestId)=)[^&\s]+",
+    re.IGNORECASE,
+)
+_JWT_RE = re.compile(r"eyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}")
 
 
 class UpstoxSafetyViolationError(RuntimeError):
@@ -59,9 +84,13 @@ def assert_upstox_paper_only(
     trading_mode: str | None = None,
     live_orders_enabled: bool | None = None,
 ) -> None:
-    """Fail-closed guard enforcing TRADING_MODE=PAPER and LIVE_ORDERS_ENABLED=false.
+    """Fail-closed guard enforcing all four paper-only / read-only safety invariants.
 
-    Checks both module constants, explicit arguments, and environment variables.
+    Checks module constants, explicit arguments, and environment variables:
+    - TRADING_MODE=PAPER
+    - LIVE_ORDERS_ENABLED=false
+    - LIVE_TRADING_ENABLED=false
+    - READ_ONLY_MODE=true
     """
     if TRADING_MODE != "PAPER" or LIVE_ORDERS_ENABLED or LIVE_TRADING_ENABLED or not READ_ONLY_MODE:
         raise UpstoxSafetyViolationError(
@@ -86,39 +115,86 @@ def assert_upstox_paper_only(
                 f"SAFETY VIOLATION: LIVE_ORDERS_ENABLED must be 'false' (got {env_live!r})."
             )
 
+    env_live_trading = os.environ.get("LIVE_TRADING_ENABLED", "false").strip().lower()
+    if env_live_trading not in ("false", "0", "no", "off", ""):
+        raise UpstoxSafetyViolationError(
+            f"SAFETY VIOLATION: LIVE_TRADING_ENABLED must be 'false' (got {env_live_trading!r})."
+        )
+
+    env_read_only = os.environ.get("READ_ONLY_MODE", "true").strip().lower()
+    if env_read_only not in ("true", "1", "yes", "on", ""):
+        raise UpstoxSafetyViolationError(
+            f"SAFETY VIOLATION: READ_ONLY_MODE must be 'true' (got {env_read_only!r})."
+        )
+
 
 def assert_read_only_upstox_url(url: str) -> None:
-    """Fail-closed URL allowlist guard blocking any order-placement or non-Upstox endpoint."""
-    parsed = urlparse(url)
+    """Fail-closed strict positive allowlist guard for Upstox REST (https) and Feed V3 (wss) URLs."""
+    if not isinstance(url, str) or not url.strip():
+        raise UpstoxSafetyViolationError("SAFETY VIOLATION: Empty URL rejected.")
+
+    parsed = urlparse(url.strip())
     scheme = (parsed.scheme or "").lower()
     host = (parsed.hostname or "").lower()
-    path = (parsed.path or "").lower()
 
     if scheme not in ("https", "wss"):
         raise UpstoxSafetyViolationError(f"SAFETY VIOLATION: Disallowed URL scheme {scheme!r} (only https/wss).")
 
-    lowered_full = url.lower()
+    if parsed.username is not None or parsed.password is not None:
+        raise UpstoxSafetyViolationError("SAFETY VIOLATION: URL userinfo (username/password) is prohibited.")
+
+    if parsed.port not in (None, 443):
+        raise UpstoxSafetyViolationError(f"SAFETY VIOLATION: Non-standard port {parsed.port!r} is prohibited.")
+
+    # Decode percent-encoding (double-decode to catch %252f / %2e%2e tricks) and normalize path
+    decoded_once = unquote(parsed.path or "")
+    decoded_twice = unquote(decoded_once)
+    if ".." in decoded_once or ".." in decoded_twice or "\\" in decoded_twice:
+        raise UpstoxSafetyViolationError("SAFETY VIOLATION: Path traversal sequence rejected.")
+    norm_path = posixpath.normpath(decoded_twice) if decoded_twice else "/"
+    norm_lower = norm_path.lower()
+
+    # Defense-in-depth denylist check on normalized path and host
+    combined_check = f"{host}{norm_lower}"
     for forbidden in FORBIDDEN_PATH_FRAGMENTS:
-        if forbidden in lowered_full:
+        if forbidden in combined_check:
             raise UpstoxSafetyViolationError(
                 f"SAFETY VIOLATION: Forbidden order/trading endpoint fragment {forbidden!r} blocked."
             )
 
-    if scheme == "https" and host not in ALLOWED_UPSTOX_HTTP_HOSTS:
-        raise UpstoxSafetyViolationError(
-            f"SAFETY VIOLATION: Host {host!r} is not in ALLOWED_UPSTOX_HTTP_HOSTS."
-        )
-
-    if scheme == "wss" and not (host == "upstox.com" or host.endswith(".upstox.com")):
-        raise UpstoxSafetyViolationError(
-            f"SAFETY VIOLATION: WebSocket host {host!r} is not an official Upstox domain."
-        )
+    if scheme == "https":
+        if host not in ALLOWED_UPSTOX_HTTP_HOSTS:
+            raise UpstoxSafetyViolationError(
+                f"SAFETY VIOLATION: Host {host!r} is not in ALLOWED_UPSTOX_HTTP_HOSTS."
+            )
+        if host == "api.upstox.com":
+            if norm_lower not in ALLOWED_API_EXACT_PATHS and not any(
+                norm_lower.startswith(prefix) for prefix in ALLOWED_API_PATH_PREFIXES
+            ):
+                raise UpstoxSafetyViolationError(
+                    f"SAFETY VIOLATION: Endpoint path {norm_path!r} is not in approved read-only api.upstox.com allowlist."
+                )
+        elif host == "assets.upstox.com":
+            if not any(norm_lower.startswith(prefix) for prefix in ALLOWED_ASSETS_PATH_PREFIXES):
+                raise UpstoxSafetyViolationError(
+                    f"SAFETY VIOLATION: Asset path {norm_path!r} is not in approved assets.upstox.com allowlist."
+                )
+    elif scheme == "wss":
+        if not (host == "upstox.com" or host.endswith(".upstox.com")):
+            raise UpstoxSafetyViolationError(
+                f"SAFETY VIOLATION: WebSocket host {host!r} is not an official Upstox domain."
+            )
+        if not any(norm_lower.startswith(prefix) for prefix in ALLOWED_WSS_PATH_PREFIXES):
+            raise UpstoxSafetyViolationError(
+                f"SAFETY VIOLATION: WebSocket path {norm_path!r} is not in approved Market Data Feed V3 allowlist."
+            )
 
 
 def redact_sensitive_text(text: str, secrets: tuple[str, ...] = ()) -> str:
-    """Redact bearer tokens, query auth codes, and any known secret values from strings."""
+    """Redact bearer tokens, JWTs, query auth codes, and any known secret values from strings."""
     out = _BEARER_RE.sub(r"\1[REDACTED]", text)
     out = _CODE_QUERY_RE.sub(r"\1[REDACTED]", out)
+    out = _JWT_RE.sub("[REDACTED_JWT]", out)
     for secret in secrets:
         if secret and len(secret) >= 4:
             out = out.replace(secret, "[REDACTED]")
