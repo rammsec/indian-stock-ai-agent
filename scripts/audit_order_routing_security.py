@@ -69,6 +69,8 @@ LEGITIMATE_SUBPROCESS_FILES = frozenset(
         "trader/research/holdout.py",
         "trader/research/orchestrator.py",
         "trader/timing/cycle007_pipeline.py",
+        "trader/audit_sentinel/checks.py",  # Audited: invokes local pytest regression replay only
+        "trader/audit_sentinel/runner.py",  # Audited: invokes read-only git rev-parse / git diff only
     }
 )
 

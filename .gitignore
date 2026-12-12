@@ -16,4 +16,5 @@ data/intraday_1m/*.parquet
 data/intraday_1m/*_report.json
 data/lab/paper_snapshots/
 data/forward_soak/
+artifacts/audit_sentinel/
 .env
