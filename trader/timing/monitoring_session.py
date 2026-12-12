@@ -331,9 +331,11 @@ class IntradayCandleMonitoringSession:
         portfolio: IntradayPaperPortfolio | None = None,
         execution_gate: MandatoryExecutionGate | None = None,
         initial_capital: float = DEFAULT_INITIAL_CAPITAL_INR,
+        candle_bridge: Any | None = None,
     ) -> None:
         self.feed = feed
         self.timing_agent = timing_agent or CandleTimingAgent()
+        self.candle_bridge = candle_bridge
         if execution_gate is not None:
             if risk_engine is not None and risk_engine is not execution_gate.risk_engine:
                 raise ValueError(
@@ -711,6 +713,14 @@ class IntradayCandleMonitoringSession:
                 position=pos_ctx,
                 active_setup=active_setup if pos_ctx is None else None,
             )
+            if self.candle_bridge is not None:
+                self.candle_bridge.record_session_evaluation(
+                    timing_assessment=lifecycle.timing_assessment,
+                    central_hypothesis=hyp,
+                    structure=lifecycle.structure,
+                    prediction_timestamp=ts_close,
+                    has_open_position=(pos_ctx is not None),
+                )
             active_setup = lifecycle.updated_setup
 
             raw_call = lifecycle.call

@@ -273,9 +273,11 @@ class CandleTimingAgent:
         *,
         config: CandleTimingConfig | None = None,
         intelligence_engine: CandleIntelligenceEngine | None = None,
+        on_independent_report: Any | None = None,
     ) -> None:
         self.config = config or CandleTimingConfig()
         self.engine = intelligence_engine or CandleIntelligenceEngine()
+        self._on_independent_report = on_independent_report
 
     def evaluate(
         self,
@@ -348,6 +350,9 @@ class CandleTimingAgent:
                 central_direction=hypothesis.direction,
                 reason=f"OHLCV validation failed closed: {exc}",
             )
+
+        if self._on_independent_report is not None:
+            self._on_independent_report(report)
 
         primary = report.primary
         latest = primary.latest_candle

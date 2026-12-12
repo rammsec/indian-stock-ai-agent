@@ -76,10 +76,12 @@ class PaperFeedSignalSession:
         risk_engine: DeterministicRiskEngine | None = None,
         portfolio: IntradayPaperPortfolio | None = None,
         execution_gate: MandatoryExecutionGate | None = None,
+        candle_bridge: Any | None = None,
     ) -> None:
         self.feed = feed
         self.directional_agent = directional_agent or CentralDirectionalAgent()
         self.timing_agent = timing_agent or CandleTimingAgent()
+        self.candle_bridge = candle_bridge
         if execution_gate is not None:
             if risk_engine is not None and risk_engine is not execution_gate.risk_engine:
                 raise ValueError(
@@ -213,6 +215,14 @@ class PaperFeedSignalSession:
                     dry_run=True,
                 )
                 risk_eval = gate_outcome.risk_evaluation
+
+            if self.candle_bridge is not None:
+                self.candle_bridge.record_session_evaluation(
+                    timing_assessment=timing,
+                    central_hypothesis=hyp,
+                    gate_outcome=gate_outcome,
+                    prediction_timestamp=cutoff_ist,
+                )
 
             calls.append(
                 PaperSignalCall(
