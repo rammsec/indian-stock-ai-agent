@@ -74,6 +74,12 @@ param(
     [switch]$AllowShortUntil1400,
 
     [Parameter()]
+    [string]$MlModel = "",
+
+    [Parameter()]
+    [Nullable[double]]$MinMlProb = $null,
+
+    [Parameter()]
     [string]$TelemetryBranch = "telemetry/yoga7i-status",
 
     [Parameter()]
@@ -160,6 +166,12 @@ if ($ObservationOnly) {
 }
 if ($AllowShortUntil1400) {
     $psArgList += "-AllowShortUntil1400"
+}
+if (-not [string]::IsNullOrWhiteSpace($MlModel)) {
+    $psArgList += @("-MlModel", "`"$MlModel`"")
+}
+if ($null -ne $MinMlProb) {
+    $psArgList += @("-MinMlProb", ([string]$MinMlProb))
 }
 $psArgs = $psArgList -join " "
 

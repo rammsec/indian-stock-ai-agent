@@ -493,6 +493,7 @@ def write_and_sync_status(
     branch: str = DEFAULT_TELEMETRY_BRANCH,
     remote: str = "origin",
     push: bool = True,
+    soak_root: Path | None = None,
 ) -> dict[str, Any]:
     """Write status files into the isolated telemetry worktree and optionally commit & push."""
     lock_path = worktree_dir.parent / f"{worktree_dir.name}.lock"
@@ -516,6 +517,22 @@ def write_and_sync_status(
 
         latest_md_path = status_dir / "LATEST_STATUS.md"
         latest_md_path.write_text(render_status_markdown(payload), encoding="utf-8")
+
+        if soak_root is not None:
+            src_learning_md = Path(soak_root) / "LEARNING_REPORT.md"
+            if src_learning_md.exists() and src_learning_md.is_file():
+                (status_dir / "LEARNING_REPORT.md").write_text(
+                    redact_text(src_learning_md.read_text(encoding="utf-8")),
+                    encoding="utf-8",
+                )
+            src_learning_json = Path(soak_root) / "learning_digest.json"
+            if src_learning_json.exists() and src_learning_json.is_file():
+                parsed_learning = _safe_load_json(src_learning_json)
+                if parsed_learning is not None:
+                    (status_dir / "learning_digest.json").write_text(
+                        json.dumps(redact_recursive(parsed_learning), indent=2) + "\n",
+                        encoding="utf-8",
+                    )
 
         history_entry = {
             "updated_at_ist": payload["updated_at_ist"],
@@ -662,6 +679,7 @@ def main(argv: list[str] | None = None) -> int:
                 branch=args.branch,
                 remote=args.remote,
                 push=args.push,
+                soak_root=args.soak_root,
             )
             print(json.dumps(result))
             return 0
