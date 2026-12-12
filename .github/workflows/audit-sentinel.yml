@@ -1,0 +1,83 @@
+name: BharatAlpha Audit Sentinel
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+  schedule:
+    # Weekdays 02:00 UTC (07:30 IST, prior to NSE pre-open)
+    - cron: "0 2 * * 1-5"
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: "Audit Sentinel mode (full, regression, scheduled, local)"
+        required: false
+        default: "full"
+
+permissions:
+  contents: read
+
+env:
+  TRADING_MODE: PAPER
+  LIVE_ORDERS_ENABLED: "false"
+  LIVE_TRADING_ENABLED: "false"
+  READ_ONLY_MODE: "true"
+
+jobs:
+  audit-sentinel:
+    name: BharatAlpha Audit Sentinel Gate
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Set up Python 3.11
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install pytest httpx pydantic pandas numpy pyarrow yfinance websockets protobuf
+
+      - name: Run Repo-Wide AST Security Scanner (Fail-Closed)
+        run: |
+          python scripts/audit_order_routing_security.py
+
+      - name: Run BharatAlpha Audit Sentinel
+        run: |
+          if [ "${{ github.event_name }}" = "pull_request" ]; then
+            python -m trader.audit_sentinel.runner \
+              --mode pr \
+              --base-ref origin/main \
+              --run-tests \
+              --require-test-evidence
+          elif [ "${{ github.event_name }}" = "schedule" ]; then
+            python -m trader.audit_sentinel.runner \
+              --mode scheduled \
+              --run-tests \
+              --require-test-evidence
+          else
+            MODE="${{ github.event.inputs.mode || 'full' }}"
+            python -m trader.audit_sentinel.runner \
+              --mode "$MODE" \
+              --run-tests \
+              --require-test-evidence
+          fi
+
+      - name: Run Audit Sentinel Self-Tests & Controlled Mutation Suite
+        run: |
+          pytest -q tests/intraday/test_audit_sentinel.py
+
+      - name: Upload Audit Sentinel Report Artifact
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: audit-sentinel-report-${{ github.run_id }}
+          path: artifacts/audit_sentinel/
+          if-no-files-found: warn
+          retention-days: 30
