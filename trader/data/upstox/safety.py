@@ -1,12 +1,15 @@
-"""Hard Paper-Only Safety Guards & Secret-Redacting Structured Logging for Upstox.
+"""Hard Paper-Only Safety Guards, Strict Allowlist & Validated HTTP Boundary for Upstox.
 
 HARD SAFETY INVARIANTS:
 - TRADING_MODE = "PAPER"
 - LIVE_ORDERS_ENABLED = False
 - LIVE_TRADING_ENABLED = False
 - READ_ONLY_MODE = True
-- Strict positive allowlist for Upstox hosts and read-only endpoints only.
-- Rejects userinfo, non-443 ports, encoded path traversal, redirects, and any order/HFT path.
+- Exact allowlist of documented Upstox REST and Market Data Feed V3 WebSocket hosts and paths.
+- Strictly HTTP GET only for REST; blocks POST/PUT/PATCH/DELETE, method-override headers,
+  and all HTTP redirects (301/302/303/307/308).
+- Rejects userinfo, non-443 ports, encoded/double-encoded traversal, backslashes, duplicate
+  separators, and dot segments.
 - Secrets (API key, API secret, access token, bearer headers, JWTs, query auth codes)
   are NEVER logged or exposed.
 """
@@ -16,11 +19,12 @@ from __future__ import annotations
 import json
 import logging
 import os
-import posixpath
 import re
 from datetime import datetime
-from typing import Any, Final
+from typing import Any, Final, Mapping
 from urllib.parse import unquote, urlparse
+
+import httpx
 
 from trader.config import IST_TZ
 
@@ -29,7 +33,7 @@ LIVE_ORDERS_ENABLED: Final[bool] = False
 LIVE_TRADING_ENABLED: Final[bool] = False
 READ_ONLY_MODE: Final[bool] = True
 
-# Strictly read-only Upstox hosts permitted by BharatAlpha.
+# Exact documented read-only Upstox REST hosts.
 ALLOWED_UPSTOX_HTTP_HOSTS: Final[frozenset[str]] = frozenset(
     {
         "api.upstox.com",
@@ -37,7 +41,17 @@ ALLOWED_UPSTOX_HTTP_HOSTS: Final[frozenset[str]] = frozenset(
     }
 )
 
-# Strict positive path allowlist per host (normalized & percent-decoded).
+# Exact documented & empirically verified Upstox Market Data Feed V3 WebSocket hosts.
+# Verified from live V3 authorize response: wss://wsfeeder-api.upstox.com/market-data-feeder/v3/upstox-developer-api/feeds
+# and official V3 direct endpoint: wss://api.upstox.com/v3/feed/market-data-feed
+ALLOWED_UPSTOX_WSS_HOSTS: Final[frozenset[str]] = frozenset(
+    {
+        "wsfeeder-api.upstox.com",
+        "api.upstox.com",
+    }
+)
+
+# Strict positive path allowlists.
 ALLOWED_API_EXACT_PATHS: Final[frozenset[str]] = frozenset(
     {
         "/v2/user/profile",
@@ -47,13 +61,27 @@ ALLOWED_API_EXACT_PATHS: Final[frozenset[str]] = frozenset(
 ALLOWED_API_PATH_PREFIXES: Final[tuple[str, ...]] = (
     "/v3/historical-candle/",
 )
-ALLOWED_ASSETS_PATH_PREFIXES: Final[tuple[str, ...]] = (
-    "/market-quote/instruments/",
+ALLOWED_ASSETS_EXACT_PATHS: Final[frozenset[str]] = frozenset(
+    {
+        "/market-quote/instruments/exchange/nse.json.gz",
+    }
 )
-ALLOWED_WSS_PATH_PREFIXES: Final[tuple[str, ...]] = (
-    "/market-data-feeder/v3/",
-    "/feeds",
+ALLOWED_WSS_EXACT_PATHS: Final[frozenset[str]] = frozenset(
+    {
+        "/market-data-feeder/v3/upstox-developer-api/feeds",
+        "/v3/feed/market-data-feed",
+    }
 )
+
+ALLOWED_HTTP_METHODS: Final[frozenset[str]] = frozenset({"GET"})
+FORBIDDEN_METHOD_OVERRIDE_HEADERS: Final[frozenset[str]] = frozenset(
+    {
+        "x-http-method-override",
+        "x-http-method",
+        "x-method-override",
+    }
+)
+REDIRECT_STATUS_CODES: Final[frozenset[int]] = frozenset({301, 302, 303, 307, 308})
 
 # Defense-in-depth denylist for order/trading paths and hosts.
 FORBIDDEN_PATH_FRAGMENTS: Final[tuple[str, ...]] = (
@@ -76,7 +104,7 @@ _JWT_RE = re.compile(r"eyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,
 
 
 class UpstoxSafetyViolationError(RuntimeError):
-    """Raised whenever a paper-only or read-only safety invariant is violated."""
+    """Raised whenever a paper-only, read-only, method, redirect, or URL allowlist invariant is violated."""
 
 
 def assert_upstox_paper_only(
@@ -84,14 +112,7 @@ def assert_upstox_paper_only(
     trading_mode: str | None = None,
     live_orders_enabled: bool | None = None,
 ) -> None:
-    """Fail-closed guard enforcing all four paper-only / read-only safety invariants.
-
-    Checks module constants, explicit arguments, and environment variables:
-    - TRADING_MODE=PAPER
-    - LIVE_ORDERS_ENABLED=false
-    - LIVE_TRADING_ENABLED=false
-    - READ_ONLY_MODE=true
-    """
+    """Fail-closed guard enforcing all four paper-only / read-only safety invariants."""
     if TRADING_MODE != "PAPER" or LIVE_ORDERS_ENABLED or LIVE_TRADING_ENABLED or not READ_ONLY_MODE:
         raise UpstoxSafetyViolationError(
             "SAFETY VIOLATION: Upstox integration is strictly PAPER / READ-ONLY."
@@ -128,8 +149,29 @@ def assert_upstox_paper_only(
         )
 
 
+def _validate_and_decode_path(raw_path: str) -> str:
+    """Strictly validate URL path against traversal, backslashes, duplicate slashes, and dot segments."""
+    if not raw_path or not raw_path.startswith("/"):
+        raise UpstoxSafetyViolationError("SAFETY VIOLATION: URL path must start with '/'.")
+
+    decoded_once = unquote(raw_path)
+    decoded_twice = unquote(decoded_once)
+
+    for variant in (raw_path, decoded_once, decoded_twice):
+        if "\\" in variant:
+            raise UpstoxSafetyViolationError("SAFETY VIOLATION: Backslash in URL path is prohibited.")
+        if "//" in variant:
+            raise UpstoxSafetyViolationError("SAFETY VIOLATION: Duplicate path separator '//' is prohibited.")
+        segments = variant.split("/")[1:]
+        for seg in segments:
+            if seg in (".", ".."):
+                raise UpstoxSafetyViolationError("SAFETY VIOLATION: Dot segment in URL path is prohibited.")
+
+    return decoded_twice
+
+
 def assert_read_only_upstox_url(url: str) -> None:
-    """Fail-closed strict positive allowlist guard for Upstox REST (https) and Feed V3 (wss) URLs."""
+    """Fail-closed exact allowlist guard for Upstox REST (https) and Market Data Feed V3 (wss) URLs."""
     if not isinstance(url, str) or not url.strip():
         raise UpstoxSafetyViolationError("SAFETY VIOLATION: Empty URL rejected.")
 
@@ -146,16 +188,11 @@ def assert_read_only_upstox_url(url: str) -> None:
     if parsed.port not in (None, 443):
         raise UpstoxSafetyViolationError(f"SAFETY VIOLATION: Non-standard port {parsed.port!r} is prohibited.")
 
-    # Decode percent-encoding (double-decode to catch %252f / %2e%2e tricks) and normalize path
-    decoded_once = unquote(parsed.path or "")
-    decoded_twice = unquote(decoded_once)
-    if ".." in decoded_once or ".." in decoded_twice or "\\" in decoded_twice:
-        raise UpstoxSafetyViolationError("SAFETY VIOLATION: Path traversal sequence rejected.")
-    norm_path = posixpath.normpath(decoded_twice) if decoded_twice else "/"
-    norm_lower = norm_path.lower()
+    clean_path = _validate_and_decode_path(parsed.path or "")
+    path_lower = clean_path.lower()
 
-    # Defense-in-depth denylist check on normalized path and host
-    combined_check = f"{host}{norm_lower}"
+    # Defense-in-depth denylist check on decoded path and host
+    combined_check = f"{host}{path_lower}"
     for forbidden in FORBIDDEN_PATH_FRAGMENTS:
         if forbidden in combined_check:
             raise UpstoxSafetyViolationError(
@@ -168,26 +205,83 @@ def assert_read_only_upstox_url(url: str) -> None:
                 f"SAFETY VIOLATION: Host {host!r} is not in ALLOWED_UPSTOX_HTTP_HOSTS."
             )
         if host == "api.upstox.com":
-            if norm_lower not in ALLOWED_API_EXACT_PATHS and not any(
-                norm_lower.startswith(prefix) for prefix in ALLOWED_API_PATH_PREFIXES
+            if path_lower not in ALLOWED_API_EXACT_PATHS and not any(
+                path_lower.startswith(prefix) for prefix in ALLOWED_API_PATH_PREFIXES
             ):
                 raise UpstoxSafetyViolationError(
-                    f"SAFETY VIOLATION: Endpoint path {norm_path!r} is not in approved read-only api.upstox.com allowlist."
+                    f"SAFETY VIOLATION: Endpoint path {clean_path!r} is not in approved read-only api.upstox.com allowlist."
                 )
         elif host == "assets.upstox.com":
-            if not any(norm_lower.startswith(prefix) for prefix in ALLOWED_ASSETS_PATH_PREFIXES):
+            if path_lower not in ALLOWED_ASSETS_EXACT_PATHS:
                 raise UpstoxSafetyViolationError(
-                    f"SAFETY VIOLATION: Asset path {norm_path!r} is not in approved assets.upstox.com allowlist."
+                    f"SAFETY VIOLATION: Asset path {clean_path!r} is not in approved assets.upstox.com allowlist."
                 )
     elif scheme == "wss":
-        if not (host == "upstox.com" or host.endswith(".upstox.com")):
+        if host not in ALLOWED_UPSTOX_WSS_HOSTS:
             raise UpstoxSafetyViolationError(
-                f"SAFETY VIOLATION: WebSocket host {host!r} is not an official Upstox domain."
+                f"SAFETY VIOLATION: WebSocket host {host!r} is not in exact ALLOWED_UPSTOX_WSS_HOSTS."
             )
-        if not any(norm_lower.startswith(prefix) for prefix in ALLOWED_WSS_PATH_PREFIXES):
+        if path_lower not in ALLOWED_WSS_EXACT_PATHS:
             raise UpstoxSafetyViolationError(
-                f"SAFETY VIOLATION: WebSocket path {norm_path!r} is not in approved Market Data Feed V3 allowlist."
+                f"SAFETY VIOLATION: WebSocket path {clean_path!r} is not in exact ALLOWED_WSS_EXACT_PATHS."
             )
+
+
+def assert_read_only_upstox_request(
+    method: str,
+    url: str,
+    *,
+    headers: Mapping[str, str] | None = None,
+) -> None:
+    """Enforce read-only HTTP method + exact URL allowlist + no method-override headers."""
+    assert_upstox_paper_only()
+
+    norm_method = (method or "").strip().upper()
+    if norm_method not in ALLOWED_HTTP_METHODS:
+        raise UpstoxSafetyViolationError(
+            f"SAFETY VIOLATION: HTTP method {norm_method!r} is prohibited; only GET is permitted."
+        )
+
+    if headers:
+        for hdr_name in headers.keys():
+            if str(hdr_name).strip().lower() in FORBIDDEN_METHOD_OVERRIDE_HEADERS:
+                raise UpstoxSafetyViolationError(
+                    f"SAFETY VIOLATION: Method-override header {hdr_name!r} is prohibited."
+                )
+
+    parsed = urlparse(url.strip())
+    if (parsed.scheme or "").lower() != "https":
+        raise UpstoxSafetyViolationError("SAFETY VIOLATION: REST requests require https:// scheme.")
+    assert_read_only_upstox_url(url)
+
+
+def validated_upstox_http_get(
+    url: str,
+    *,
+    headers: Mapping[str, str] | None = None,
+    timeout: float = 10.0,
+    client: httpx.Client | None = None,
+) -> httpx.Response:
+    """Central validated read-only HTTP GET boundary for all Upstox REST calls.
+
+    - Enforces paper-only invariants, HTTP GET only, exact URL allowlist, and no override headers.
+    - Explicitly disables redirect following (`follow_redirects=False`) and raises
+      `UpstoxSafetyViolationError` on any 301/302/303/307/308 redirect response so
+      credentials are never forwarded to another host.
+    """
+    assert_read_only_upstox_request("GET", url, headers=headers)
+    req_headers = dict(headers) if headers else {}
+
+    if client is not None:
+        resp = client.get(url, headers=req_headers, timeout=timeout, follow_redirects=False)
+    else:
+        resp = httpx.get(url, headers=req_headers, timeout=timeout, follow_redirects=False)
+
+    if resp.status_code in REDIRECT_STATUS_CODES:
+        raise UpstoxSafetyViolationError(
+            f"SAFETY VIOLATION: HTTP redirect ({resp.status_code}) blocked; redirects are never followed."
+        )
+    return resp
 
 
 def redact_sensitive_text(text: str, secrets: tuple[str, ...] = ()) -> str:

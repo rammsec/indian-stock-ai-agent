@@ -79,8 +79,9 @@ BytesFetcherFn = Callable[[str, float], bytes]
 
 
 def _default_fetch_bytes(url: str, timeout: float) -> bytes:
-    assert_read_only_upstox_url(url)
-    resp = httpx.get(url, timeout=timeout, follow_redirects=False)
+    from .safety import validated_upstox_http_get
+
+    resp = validated_upstox_http_get(url, timeout=timeout)
     resp.raise_for_status()
     return resp.content
 

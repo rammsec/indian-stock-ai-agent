@@ -42,6 +42,7 @@ from .proto_decoder import UpstoxProtobufDecodeError, decode_feed_response_bytes
 from .safety import (
     LIVE_ORDERS_ENABLED,
     TRADING_MODE,
+    UpstoxSafetyViolationError,
     assert_read_only_upstox_url,
     assert_upstox_paper_only,
     get_structured_logger,
@@ -361,7 +362,7 @@ class UpstoxMarketDataCollector:
 
                 try:
                     ws_uri = self.auth_client.authorize_market_data_feed_v3()
-                except UpstoxTokenExpiredError as exc:
+                except (UpstoxTokenExpiredError, UpstoxSafetyViolationError) as exc:
                     self.metrics.errors.append(str(exc))
                     self.metrics.connection_status = "DISCONNECTED"
                     raise
@@ -435,7 +436,7 @@ class UpstoxMarketDataCollector:
                         # Clean exit from inner loop (stop or limit reached)
                         break
 
-                except UpstoxTokenExpiredError:
+                except (UpstoxTokenExpiredError, UpstoxSafetyViolationError):
                     raise
                 except asyncio.CancelledError:
                     self._stop_requested = True
