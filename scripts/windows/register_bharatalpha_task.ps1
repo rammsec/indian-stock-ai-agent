@@ -71,6 +71,9 @@ param(
     [switch]$ObservationOnly,
 
     [Parameter()]
+    [switch]$AllowShortUntil1400,
+
+    [Parameter()]
     [string]$TelemetryBranch = "telemetry/yoga7i-status",
 
     [Parameter()]
@@ -154,6 +157,9 @@ if (-not $DisableGitStatusSync) {
 }
 if ($ObservationOnly) {
     $psArgList += "-ObservationOnly"
+}
+if ($AllowShortUntil1400) {
+    $psArgList += "-AllowShortUntil1400"
 }
 $psArgs = $psArgList -join " "
 

@@ -146,6 +146,11 @@ def build_cli_parser() -> argparse.ArgumentParser:
         help="Enable AutonomousLongOnlySessionController (Stage A preflight -> 09:15 NO_NEW_ENTRIES -> 09:30 ALLOW_LONG -> 15:15 EOD square-off)",
     )
     parser.add_argument(
+        "--allow-short-until-1400",
+        action="store_true",
+        help="Paper-only opt-in with --autonomous-long-only: permits both LONG and SHORT entries from 09:30-14:00 IST, then automatically steps down to ALLOW_LONG (14:00-14:45 IST) so open shorts settle cleanly before 15:15 IST square-off",
+    )
+    parser.add_argument(
         "--observation-only",
         action="store_true",
         help="Run with AutonomousLongOnlySessionController holding NO_NEW_ENTRIES throughout the entire session (Rollout Step 5 observation-only soak)",
@@ -336,11 +341,17 @@ def main(argv: list[str] | None = None) -> int:
         valid_from = min_ts - timedelta(hours=1)
         expires_at = max_ts + timedelta(hours=24)
 
+    allow_short_1400 = bool(args.allow_short_until_1400 and args.autonomous_long_only and not args.observation_only)
+    from datetime import time as _dt_time
+
+    short_cutoff_time = _dt_time(14, 0) if allow_short_1400 else None
+
     cfg = LivePaperConfig(
         strategy_profile=args.profile,
         initial_capital_inr=args.capital,
         auto_direction=(args.central_direction == "AUTO"),
         min_ml_win_prob=args.min_ml_prob,
+        short_entry_end_ist=short_cutoff_time,
     )
 
     central_instr: AuthorityInstruction | None = None
@@ -380,6 +391,7 @@ def main(argv: list[str] | None = None) -> int:
             symbols=tuple(clean_symbols),
             output_dir=args.output_dir,
             observation_only=bool(args.observation_only),
+            allow_short_until_ist=short_cutoff_time,
         )
         preflight = session_controller.run_preflight(
             risk_engine=risk_engine,
@@ -415,7 +427,7 @@ def main(argv: list[str] | None = None) -> int:
         central_instruction=central_instr,
         ml_scorer=ml_scorer_fn,
         session_controller=session_controller,
-        long_only_standing_mode=use_controller,
+        long_only_standing_mode=(use_controller and not allow_short_1400),
     )
 
     def _graceful_stop(signum: int, _frame: Any) -> None:

@@ -172,6 +172,7 @@ class AutonomousLongOnlySessionController:
         min_free_disk_mb: float = 100.0,
         transition_time_ist: time = time(9, 30),
         observation_only: bool = False,
+        allow_short_until_ist: time | None = None,
     ) -> None:
         self.session_date: date = session_date
         self.provider: str = str(provider).strip().lower()
@@ -184,9 +185,14 @@ class AutonomousLongOnlySessionController:
         self.min_free_disk_mb: float = float(min_free_disk_mb)
         self.transition_time_ist: time = transition_time_ist
         self.observation_only: bool = bool(observation_only)
+        self.allow_short_until_ist: time | None = allow_short_until_ist
+        self._short_stepped_down: bool = False
 
-        # Hard-coded standing permission: strictly ALLOW_LONG (never ALLOW_SHORT / ALLOW_BOTH)
-        self.standing_permission: Final[PermissionType] = PermissionType.ALLOW_LONG
+        # Standing permission: ALLOW_BOTH until allow_short_until_ist (e.g. 14:00 IST) when explicitly
+        # opted in for paper-only testing; otherwise strictly ALLOW_LONG.
+        self.standing_permission: PermissionType = (
+            PermissionType.ALLOW_BOTH if allow_short_until_ist is not None else PermissionType.ALLOW_LONG
+        )
 
         self.stage: SessionStage = SessionStage.PREFLIGHT
         self.preflight_result: PreflightCheckResult | None = None
@@ -460,6 +466,40 @@ class AutonomousLongOnlySessionController:
         now_ist = _to_ist(current_time)
 
         if self.stage == SessionStage.AUTONOMOUS_ALLOW_LONG:
+            if (
+                self.allow_short_until_ist is not None
+                and not self._short_stepped_down
+                and now_ist.time() >= self.allow_short_until_ist
+            ):
+                expires_at = datetime.combine(self.session_date, time(16, 0), tzinfo=IST_TZ)
+                if expires_at <= now_ist:
+                    expires_at = now_ist + timedelta(hours=8)
+                step_instr = AuthorityInstruction(
+                    instruction_id=f"AUTONOMOUS-LONG-POST-SHORT-CUTOFF-{self.session_date.isoformat()}",
+                    authority=AuthoritySource.HUMAN,
+                    scope="*",
+                    permission=PermissionType.ALLOW_LONG,
+                    valid_from=now_ist,
+                    expires_at=expires_at,
+                    reason=(
+                        f"SHORT_CUTOFF_{self.allow_short_until_ist.strftime('%H%M')}_IST:"
+                        "stepped_down_to_ALLOW_LONG_for_clean_settlement"
+                    ),
+                    version="1.0",
+                )
+                reg = execution_gate.set_human_instruction(step_instr, current_time=now_ist)
+                if reg.accepted:
+                    self._short_stepped_down = True
+                    decision = TransitionDecision(
+                        transitioned=True,
+                        from_stage=self.stage.value,
+                        to_stage=self.stage.value,
+                        timestamp_ist=now_ist,
+                        instruction_id=step_instr.instruction_id,
+                        reasons=(f"SHORT_CUTOFF_{self.allow_short_until_ist.strftime('%H%M')}_IST:STEPPED_DOWN_TO_ALLOW_LONG",),
+                    )
+                    self.transition_audit_log.append(decision)
+                    return decision
             return TransitionDecision(
                 transitioned=False,
                 from_stage=self.stage.value,
@@ -551,8 +591,13 @@ class AutonomousLongOnlySessionController:
                 )
                 break
 
-        # 8. Standing permission strictly ALLOW_LONG
-        if self.standing_permission != PermissionType.ALLOW_LONG:
+        # 8. Standing permission matches configured policy (ALLOW_LONG, or ALLOW_BOTH when allow_short_until_ist set)
+        allowed_perms = (
+            (PermissionType.ALLOW_LONG, PermissionType.ALLOW_BOTH)
+            if self.allow_short_until_ist is not None
+            else (PermissionType.ALLOW_LONG,)
+        )
+        if self.standing_permission not in allowed_perms:
             failure_reasons.append(
                 f"PRECONDITION_8_FAILED:INVALID_STANDING_PERMISSION:{self.standing_permission.value}"
             )
@@ -573,14 +618,29 @@ class AutonomousLongOnlySessionController:
         if expires_at <= now_ist:
             expires_at = now_ist + timedelta(hours=8)
 
+        use_both_now = (
+            self.allow_short_until_ist is not None and now_ist.time() < self.allow_short_until_ist
+        )
+        effective_perm = PermissionType.ALLOW_BOTH if use_both_now else PermissionType.ALLOW_LONG
+        if self.allow_short_until_ist is not None and not use_both_now:
+            self._short_stepped_down = True
+
         instr = AuthorityInstruction(
-            instruction_id=f"AUTONOMOUS-LONG-{self.session_date.isoformat()}",
+            instruction_id=(
+                f"AUTONOMOUS-BOTH-{self.session_date.isoformat()}"
+                if use_both_now
+                else f"AUTONOMOUS-LONG-{self.session_date.isoformat()}"
+            ),
             authority=AuthoritySource.HUMAN,
             scope="*",
-            permission=PermissionType.ALLOW_LONG,
+            permission=effective_perm,
             valid_from=now_ist,
             expires_at=expires_at,
-            reason="STANDING_LONG_ONLY_0930_TRANSITION:all_8_preconditions_verified",
+            reason=(
+                f"STANDING_BOTH_SHORT_UNTIL_{self.allow_short_until_ist.strftime('%H%M')}_IST:all_8_preconditions_verified"
+                if use_both_now and self.allow_short_until_ist is not None
+                else "STANDING_LONG_ONLY_0930_TRANSITION:all_8_preconditions_verified"
+            ),
             version="1.0",
         )
         reg = execution_gate.set_human_instruction(instr, current_time=now_ist)
