@@ -90,6 +90,10 @@ def build_adapter(
             )
         str_map = {k: str(v) for k, v in tmap.items()}
         return AngelOneSmartApiReadOnlyAdapter(symbol_to_token=str_map)
+    if provider == "upstox":
+        from trader.data.upstox import UpstoxReadOnlyTickAdapter
+
+        return UpstoxReadOnlyTickAdapter()
     if provider == "offline_jsonl":
         if jsonl_file is None:
             raise ValueError("--jsonl-file is required when --provider=offline_jsonl")
@@ -103,7 +107,7 @@ def build_cli_parser() -> argparse.ArgumentParser:
     )
     parser.add_argument(
         "--provider",
-        choices=("zerodha", "angel_one", "offline_jsonl"),
+        choices=("zerodha", "angel_one", "upstox", "offline_jsonl"),
         required=True,
     )
     parser.add_argument("--symbols", nargs="+", default=["TCS", "RELIANCE", "ITC"])
@@ -111,7 +115,7 @@ def build_cli_parser() -> argparse.ArgumentParser:
         "--token-map",
         type=str,
         default=None,
-        help="JSON string or path to JSON file mapping NSE symbol -> broker instrument token (required for zerodha/angel_one)",
+        help="JSON string or path to JSON file mapping NSE symbol -> broker instrument token (required for zerodha/angel_one; optional for upstox which resolves dynamically from NSE instrument master)",
     )
     parser.add_argument(
         "--human-permission",
@@ -196,7 +200,7 @@ def _check_token_map_for_preflight(
     clean_symbols: list[str],
 ) -> tuple[bool, dict[str, Any]]:
     """Validate `--token-map` for Stage A preflight without raising an unhandled exception."""
-    if provider == "offline_jsonl":
+    if provider in ("offline_jsonl", "upstox"):
         try:
             return True, parse_token_map(raw_token_map)
         except Exception:

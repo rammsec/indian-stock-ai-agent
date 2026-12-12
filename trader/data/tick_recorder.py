@@ -42,7 +42,7 @@ TIMEFRAME_SECONDS: Final[dict[str, int]] = {
     "15m": 900,
 }
 
-ProviderName = Literal["zerodha_kite", "angel_one_smartapi", "offline_replay"]
+ProviderName = Literal["zerodha_kite", "angel_one_smartapi", "upstox_v3", "offline_replay"]
 TimeframeName = Literal["1s", "5s", "1m", "5m", "15m"]
 
 

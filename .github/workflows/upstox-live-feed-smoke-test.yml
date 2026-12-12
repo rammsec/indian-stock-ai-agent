@@ -1,0 +1,81 @@
+name: Upstox Live Feed V3 Smoke Test (Paper-Only)
+
+# Manually triggered smoke test for Upstox Market Data Feed V3 integration.
+# NOTE: GitHub-hosted runners are used ONLY for short-duration connectivity,
+# authentication, instrument-master, protobuf, and paper-trading validation.
+# Continuous market-session collection runs on the Lenovo Yoga 7i self-hosted
+# runner or an always-on cloud host (see docs/UPSTOX_LENOVO_RUNNER_RUNBOOK.md).
+
+on:
+  workflow_dispatch:
+    inputs:
+      symbols:
+        description: "Comma-separated NSE_EQ symbols"
+        required: false
+        default: "RELIANCE,TCS,ITC,TATAELXSI,BIRLACABLE"
+      mode:
+        description: "Upstox V3 feed mode"
+        required: false
+        default: "full"
+        type: choice
+        options:
+          - full
+          - ltpc
+          - option_greeks
+          - full_d30
+      duration_seconds:
+        description: "Short smoke-test duration in seconds (max 60)"
+        required: false
+        default: "20"
+      max_messages:
+        description: "Stop cleanly after receiving N WebSocket messages"
+        required: false
+        default: "25"
+
+permissions:
+  contents: read
+
+jobs:
+  upstox-smoke-test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      TRADING_MODE: PAPER
+      LIVE_ORDERS_ENABLED: "false"
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.11
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install pytest httpx pydantic pandas numpy pyarrow yfinance websockets protobuf
+
+      - name: Run Deterministic Upstox Unit & Paper-Trading Integration Tests
+        run: |
+          pytest tests/intraday/test_upstox_live_market_data.py -v --tb=short
+
+      - name: Verify Upstox Official NSE Instrument Master Resolution
+        run: |
+          python scripts/run_upstox_live_collector.py \
+            --symbols "${{ github.event.inputs.symbols || 'RELIANCE,TCS,ITC,TATAELXSI,BIRLACABLE' }}" \
+            --validate-instruments-only
+
+      - name: Run Upstox V3 Authentication & Short Live Feed Smoke Test
+        env:
+          UPSTOX_API_KEY: ${{ secrets.UPSTOX_API_KEY }}
+          UPSTOX_API_SECRET: ${{ secrets.UPSTOX_API_SECRET }}
+          UPSTOX_ACCESS_TOKEN: ${{ secrets.UPSTOX_ACCESS_TOKEN }}
+        run: |
+          python scripts/run_upstox_live_collector.py \
+            --smoke-test \
+            --symbols "${{ github.event.inputs.symbols || 'RELIANCE,TCS,ITC,TATAELXSI,BIRLACABLE' }}" \
+            --mode "${{ github.event.inputs.mode || 'full' }}" \
+            --duration-seconds "${{ github.event.inputs.duration_seconds || '20' }}" \
+            --max-messages "${{ github.event.inputs.max_messages || '25' }}"
