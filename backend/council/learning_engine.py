@@ -398,15 +398,39 @@ def classify_agent_profiles(
 
 
 class SharedLearningEngine:
-    """Evaluates all agents in ``UnifiedPerformanceLedger`` independently and collectively."""
+    """Evaluates all agents in ``UnifiedPerformanceLedger`` independently and collectively.
 
-    def __init__(self, ledger: UnifiedPerformanceLedger, *, min_samples: int = 20) -> None:
+    Strictly excludes ``SYNTHETIC_BASELINE`` records from genuine agent accuracy,
+    calibration, and agreement statistics unless explicitly requested for diagnostics.
+    """
+
+    def __init__(
+        self,
+        ledger: UnifiedPerformanceLedger,
+        *,
+        min_samples: int = 20,
+        include_synthetic: bool = False,
+    ) -> None:
         self.ledger = ledger
         self.min_samples = min_samples
+        self.include_synthetic = include_synthetic
 
     def evaluate(self) -> dict[str, Any]:
-        preds = {p.prediction_id: p for p in self.ledger.list_predictions()}
-        outcomes = self.ledger.list_outcomes()
+        all_preds = self.ledger.list_predictions()
+        all_outcomes = self.ledger.list_outcomes()
+
+        source_counts: dict[str, int] = defaultdict(int)
+        for p in all_preds:
+            source_counts[p.record_source] += 1
+
+        if self.include_synthetic:
+            preds = {p.prediction_id: p for p in all_preds}
+            outcomes = all_outcomes
+            excluded_synthetic = 0
+        else:
+            preds = {p.prediction_id: p for p in all_preds if p.record_source != "SYNTHETIC_BASELINE"}
+            outcomes = [o for o in all_outcomes if o.record_source != "SYNTHETIC_BASELINE"]
+            excluded_synthetic = len(all_outcomes) - len(outcomes)
 
         by_agent_raw: dict[str, list[AgentOutcomeRecord]] = defaultdict(list)
         by_horizon_raw: dict[str, list[AgentOutcomeRecord]] = defaultdict(list)
@@ -452,6 +476,8 @@ class SharedLearningEngine:
         return {
             "total_predictions": len(preds),
             "total_outcomes": len(outcomes),
+            "excluded_synthetic_outcomes": excluded_synthetic,
+            "predictions_by_record_source": dict(sorted(source_counts.items())),
             "min_samples_threshold": self.min_samples,
             "by_agent": {k: v.to_dict() for k, v in by_agent.items()},
             "by_horizon": {k: v.to_dict() for k, v in by_horizon.items()},

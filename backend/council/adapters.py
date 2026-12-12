@@ -160,28 +160,94 @@ def adapt_quant_prediction_payload(
 
 
 # ------------------------------------------------------------------ Pillar B: Price Action
+def classify_market_session(dt: datetime) -> str:
+    """Classify an IST timestamp into a standard NSE trading session bucket."""
+    dt_ist = dt.astimezone(IST)
+    hhmm = dt_ist.hour * 100 + dt_ist.minute
+    if hhmm < 915:
+        return "PRE_MARKET"
+    if hhmm < 1000:
+        return "OPENING_0915_1000"
+    if hhmm < 1130:
+        return "MORNING_1000_1130"
+    if hhmm < 1330:
+        return "MIDDAY_1130_1330"
+    if hhmm < 1445:
+        return "AFTERNOON_1330_1445"
+    if hhmm <= 1530:
+        return "CLOSING_1445_1530"
+    return "POST_MARKET"
+
+
+def _extract_structural_events(structure: Any, primary_tf_analysis: Any) -> tuple[str, ...]:
+    events: list[str] = []
+    if primary_tf_analysis is not None:
+        bstate = getattr(primary_tf_analysis, "breakout_state", None)
+        if bstate and str(bstate) not in ("INSIDE_RANGE", "UNAVAILABLE", "NONE"):
+            events.append(str(bstate))
+    if structure is not None:
+        for attr in (
+            "breakout_event",
+            "pullback_event",
+            "reversal_event",
+            "vwap_event",
+            "ema_cross_event",
+            "sr_event",
+            "chart_pattern",
+            "consolidation_pattern",
+            "orb_event",
+        ):
+            val = getattr(structure, attr, None)
+            if val and str(val) not in ("NONE", "UNAVAILABLE", "FORMING", "INSIDE_OR", "ABOVE_VWAP", "BELOW_VWAP"):
+                events.append(str(val))
+    # Deduplicate preserving order
+    seen: set[str] = set()
+    out: list[str] = []
+    for e in events:
+        if e not in seen:
+            seen.add(e)
+            out.append(e)
+    return tuple(out)
+
+
 def adapt_central_directional_hypothesis(
     hypothesis: Any,
     *,
     prediction_timestamp: Optional[datetime] = None,
     horizon: HorizonName = "INTRADAY_SESSION",
     agent_version: str = "1.0.0",
+    record_source: str = "LIVE_PAPER",
+    session_type: Optional[str] = None,
     data_references: tuple[str, ...] = ("trader/timing/central_directional_agent.py",),
 ) -> AgentPredictionRecord:
-    """Adapt a ``CentralDirectionalAgent`` ``DirectionalHypothesis`` (read-only)."""
+    """Adapt a ``CentralDirectionalAgent`` ``DirectionalHypothesis`` (read-only).
+
+    If ``record_source == 'SYNTHETIC_BASELINE'``, uses ``agent_id='synthetic_central_baseline'``
+    so synthetic baselines can NEVER contaminate genuine ``central_directional_agent`` statistics.
+    """
     as_of = _parse_iso_ts(getattr(hypothesis, "as_of_ist", None), prediction_timestamp or datetime.now(IST))
     pred_ts = _to_tz(prediction_timestamp, as_of)
     cutoff_ts = min(as_of, pred_ts)
     symbol = str(getattr(hypothesis, "symbol")).strip().upper()
-    direction = _normalize_direction(getattr(hypothesis, "bias", "NEUTRAL"))
+    raw_dir = getattr(hypothesis, "direction", None)
+    if raw_dir is None:
+        raw_dir = getattr(hypothesis, "bias", "NEUTRAL")
+    direction = _normalize_direction(raw_dir)
     raw_conf = getattr(hypothesis, "confidence", None)
     conf = float(raw_conf) if isinstance(raw_conf, (int, float)) and not isinstance(raw_conf, bool) else None
-    regime = getattr(hypothesis, "regime", None)
+    regime = getattr(hypothesis, "market_regime", None) or getattr(hypothesis, "regime", None)
     rationale = getattr(hypothesis, "rationale", None)
-    evidence = (str(rationale),) if rationale else ()
+    if isinstance(rationale, (tuple, list)):
+        evidence = tuple(str(r) for r in rationale if r)
+    elif rationale:
+        evidence = (str(rationale),)
+    else:
+        evidence = ()
+
+    agent_id = "synthetic_central_baseline" if record_source == "SYNTHETIC_BASELINE" else "central_directional_agent"
 
     return AgentPredictionRecord(
-        agent_id="central_directional_agent",
+        agent_id=agent_id,
         agent_version=agent_version,
         pillar="PRICE_ACTION",
         symbol=symbol,
@@ -196,7 +262,7 @@ def adapt_central_directional_hypothesis(
             getattr(hypothesis, "confidence_calibration_status", "UNCALIBRATED")
         ),
         expected_return_pct=getattr(hypothesis, "expected_next_day_return_pct", None),
-        action_recommendation=f"CENTRAL_{direction}",
+        action_recommendation=f"SYNTHETIC_{direction}" if record_source == "SYNTHETIC_BASELINE" else f"CENTRAL_{direction}",
         supporting_evidence=evidence,
         features_and_indicators={
             "prob_next_day_up": getattr(hypothesis, "prob_next_day_up", None),
@@ -206,9 +272,138 @@ def adapt_central_directional_hypothesis(
         market_regime=str(regime) if regime is not None else None,
         validity_period_minutes=480,
         data_references=data_references,
-        model_or_strategy_version=f"central_directional:{agent_version}",
+        model_or_strategy_version=f"{agent_id}:{agent_version}",
+        record_source=record_source,  # type: ignore[arg-type]
+        session_type=session_type,
         independent_before_collaboration=True,
     )
+
+
+def adapt_independent_candle_report(
+    report: Any,
+    *,
+    prediction_timestamp: Optional[datetime] = None,
+    horizon: HorizonName = "INTRADAY_BAR",
+    market_regime: Optional[str] = None,
+    nifty_direction: Optional[DirectionAssessment] = None,
+    structure: Any = None,
+    record_source: str = "LIVE_PAPER",
+    session_type: Optional[str] = None,
+    agent_version: str = "1.0.0",
+    data_references: tuple[str, ...] = ("trader/timing/candle_intelligence.py",),
+) -> tuple[AgentPredictionRecord, CandleObservationRecord]:
+    """Adapt a pure ``CandleIntelligenceReport`` BEFORE Central Agent comparison."""
+    as_of = _parse_iso_ts(getattr(report, "as_of_ist", None), prediction_timestamp or datetime.now(IST))
+    pred_ts = _to_tz(prediction_timestamp, as_of)
+    cutoff_ts = min(as_of, pred_ts)
+    symbol = str(getattr(report, "symbol")).strip().upper()
+    candle_bias = _normalize_direction(getattr(report, "directional_lean", "NEUTRAL"))
+    pa_score = getattr(report, "composite_price_action_score", None)
+    conf_val = min(1.0, abs(float(pa_score))) if isinstance(pa_score, (int, float)) else None
+
+    primary = getattr(report, "primary", None)
+    primary_tf = str(getattr(report, "primary_timeframe", "1h"))
+    confirming = getattr(report, "confirming_timeframes", None) or {}
+    tfs_avail = [primary_tf] if (primary is not None and getattr(primary, "timeframe_status", "AVAILABLE") == "AVAILABLE") else []
+    for tf_name, tf_obj in confirming.items():
+        if getattr(tf_obj, "timeframe_status", None) == "AVAILABLE":
+            tfs_avail.append(str(tf_name))
+
+    patterns_raw = getattr(primary, "detected_patterns", ()) if primary is not None else ()
+    patterns = tuple(str(getattr(p, "value", p)) for p in (patterns_raw or ()))
+    structural_events = _extract_structural_events(structure, primary)
+
+    rvol = getattr(primary, "relative_volume_ratio", None) if primary is not None else None
+    vwap_pos = getattr(primary, "vwap_position", None) if primary is not None else None
+    vwap_dist = getattr(primary, "vwap_distance_pct", None) if primary is not None else None
+    ema_align = getattr(primary, "ema_alignment", None) if primary is not None else None
+    atr_pct = getattr(primary, "atr_pct", None) if primary is not None else None
+    latest = getattr(primary, "latest_candle", None) if primary is not None else None
+    ref_price = float(getattr(latest, "close")) if latest is not None and getattr(latest, "close", None) is not None else None
+    ema_med = getattr(primary, "ema_medium", None) if primary is not None else None
+    above_ema_21 = (ref_price > float(ema_med)) if (ref_price is not None and ema_med is not None) else None
+    rsi_14 = getattr(structure, "rsi_14", None) if structure is not None else None
+
+    tf_15m = confirming.get("15m")
+    trend_15m = None
+    if tf_15m is not None and getattr(tf_15m, "timeframe_status", None) == "AVAILABLE":
+        trend_15m = str(getattr(getattr(tf_15m, "directional_lean", None), "value", getattr(tf_15m, "directional_lean", ""))) or None
+
+    evidence = tuple(str(e) for e in (getattr(report, "evidence", ()) or ()))
+    session_bucket = classify_market_session(pred_ts)
+
+    pred_rec = AgentPredictionRecord(
+        agent_id="candle_timing_agent",
+        agent_version=agent_version,
+        pillar="PRICE_ACTION",
+        symbol=symbol,
+        prediction_timestamp=pred_ts,
+        data_cutoff_timestamp=cutoff_ts,
+        observation_date=pred_ts.astimezone(IST).date().isoformat(),
+        horizon=horizon,
+        direction=candle_bias,
+        probability=None,
+        confidence=conf_val,
+        confidence_calibration_status="UNCALIBRATED",
+        action_recommendation=f"INDEPENDENT_{candle_bias}",
+        supporting_evidence=evidence,
+        features_and_indicators={
+            "primary_timeframe": primary_tf,
+            "timeframes_available": tfs_avail,
+            "market_session": session_bucket,
+            "patterns": list(patterns),
+            "structural_events": list(structural_events),
+            "rvol": rvol,
+            "vwap_position": vwap_pos,
+            "vwap_distance_pct": vwap_dist,
+            "ema_alignment": ema_align,
+            "rsi_14": rsi_14,
+            "atr_pct": atr_pct,
+            "trend_15m": trend_15m,
+            "above_ema_21": above_ema_21,
+            "price_action_score": pa_score,
+            "reference_price": ref_price,
+        },
+        market_regime=market_regime,
+        validity_period_minutes=60,
+        data_references=data_references,
+        model_or_strategy_version=f"candle_intelligence:{agent_version}",
+        record_source=record_source,  # type: ignore[arg-type]
+        session_type=session_type,
+        independent_before_collaboration=True,
+    )
+
+    obs_rec = CandleObservationRecord(
+        prediction_id=pred_rec.prediction_id,
+        symbol=symbol,
+        observation_timestamp=pred_ts,
+        data_cutoff_timestamp=cutoff_ts,
+        primary_timeframe=primary_tf,
+        timeframes_available=tuple(tfs_avail),
+        market_session=session_bucket,
+        candle_bias=candle_bias,
+        candle_decision=f"INDEPENDENT_{candle_bias}",
+        central_direction=None,
+        central_response_decision=None,
+        final_execution_decision=None,
+        alignment_status=None,
+        patterns=patterns,
+        structural_events=structural_events,
+        rvol=float(rvol) if isinstance(rvol, (int, float)) and not isinstance(rvol, bool) else None,
+        vwap_position=str(vwap_pos) if vwap_pos is not None else None,
+        vwap_distance_pct=float(vwap_dist) if isinstance(vwap_dist, (int, float)) and not isinstance(vwap_dist, bool) else None,
+        ema_alignment=str(ema_align) if ema_align is not None else None,
+        rsi_14=float(rsi_14) if isinstance(rsi_14, (int, float)) and not isinstance(rsi_14, bool) else None,
+        atr_pct=float(atr_pct) if isinstance(atr_pct, (int, float)) and not isinstance(atr_pct, bool) else None,
+        trend_15m=trend_15m,
+        nifty_direction=nifty_direction,
+        market_regime=market_regime,
+        above_ema_21=above_ema_21,
+        quality_score=conf_val,
+        reference_price=ref_price,
+        record_source=record_source,  # type: ignore[arg-type]
+    )
+    return pred_rec, obs_rec
 
 
 def adapt_candle_timing_assessment(
@@ -220,47 +415,106 @@ def adapt_candle_timing_assessment(
     trend_15m: Optional[str] = None,
     above_ema_21: Optional[bool] = None,
     reference_price: Optional[float] = None,
+    structure: Any = None,
+    nifty_direction: Optional[DirectionAssessment] = None,
+    final_execution_decision: Optional[str] = None,
+    council_decision_id: Optional[str] = None,
+    record_source: str = "LIVE_PAPER",
+    session_type: Optional[str] = None,
     agent_version: str = "1.0.0",
     data_references: tuple[str, ...] = ("trader/timing/candle_timing_agent.py",),
 ) -> tuple[AgentPredictionRecord, CandleObservationRecord]:
     """Adapt a ``CandleTimingAgent`` ``TimingAssessment`` into immutable records.
 
     Critically preserves the Candle Agent's **independent** ``candle_bias`` without
-    overwriting it with Central's direction, and captures a ``CandleObservationRecord``
-    for the Phase 2 Candle Intelligence Learning Loop.
+    overwriting it with Central's direction, and explicitly distinguishes:
+    - Independent Candle prediction (``candle_bias``)
+    - Candle response to Central Agent (``candle_decision`` / ``central_response_decision``)
+    - Final execution / Council decision (``final_execution_decision``)
     """
     as_of = _parse_iso_ts(getattr(assessment, "as_of_ist", None), prediction_timestamp or datetime.now(IST))
     pred_ts = _to_tz(prediction_timestamp, as_of)
     cutoff_ts = min(as_of, pred_ts)
     symbol = str(getattr(assessment, "symbol")).strip().upper()
 
-    report = getattr(assessment, "candle_report", None)
-    raw_candle_bias = getattr(assessment, "candle_bias", None) or getattr(report, "overall_bias", "NEUTRAL")
+    # Support both real TimingAssessment.intelligence_report and mock candle_report
+    report = getattr(assessment, "intelligence_report", None) or getattr(assessment, "candle_report", None)
+    primary = getattr(report, "primary", None) if report is not None else None
+    confirming = (getattr(report, "confirming_timeframes", None) or {}) if report is not None else {}
+
+    raw_candle_bias = (
+        getattr(assessment, "candle_bias", None)
+        or getattr(report, "directional_lean", None)
+        or getattr(report, "overall_bias", "NEUTRAL")
+    )
     candle_bias = _normalize_direction(raw_candle_bias)
 
     decision_raw = getattr(assessment, "decision", "NO_TRADE")
     decision_str = str(getattr(decision_raw, "value", decision_raw))
-    alignment_raw = getattr(assessment, "alignment", None)
+
+    alignment_raw = getattr(assessment, "alignment_status", None) or getattr(assessment, "alignment", None)
     alignment_str = str(getattr(alignment_raw, "value", alignment_raw)) if alignment_raw is not None else None
 
-    central_hyp = getattr(assessment, "central_hypothesis", None)
-    central_dir = _normalize_direction(getattr(central_hyp, "bias")) if central_hyp is not None else None
+    central_dir_raw = getattr(assessment, "central_direction", None)
+    if central_dir_raw is None:
+        central_hyp = getattr(assessment, "central_hypothesis", None)
+        if central_hyp is not None:
+            central_dir_raw = getattr(central_hyp, "direction", None) or getattr(central_hyp, "bias", None)
+    central_dir = _normalize_direction(central_dir_raw) if central_dir_raw is not None else None
 
     quality = getattr(assessment, "timing_quality_score", None)
     quality_f = float(quality) if isinstance(quality, (int, float)) and not isinstance(quality, bool) else None
 
     primary_tf = str(getattr(report, "primary_timeframe", "1h")) if report is not None else "1h"
-    patterns_raw = getattr(report, "detected_patterns", ()) if report is not None else ()
-    patterns = tuple(str(getattr(p, "value", p)) for p in (patterns_raw or ()))
-    rvol = getattr(report, "rvol", None) if report is not None else None
-    if rvol is None and report is not None:
-        tf_map = getattr(report, "timeframe_analyses", None) or {}
-        primary_analysis = tf_map.get(primary_tf)
-        if primary_analysis is not None:
-            rvol = getattr(primary_analysis, "rvol", None)
+    tf_statuses = getattr(assessment, "timeframe_statuses", None) or {}
+    tfs_avail = tuple(sorted(k for k, v in tf_statuses.items() if str(v).upper() == "AVAILABLE"))
+    if not tfs_avail and primary is not None:
+        tfs_avail = (primary_tf,)
 
-    reasons = getattr(assessment, "reasons", None) or ()
+    patterns_raw = (
+        getattr(assessment, "detected_patterns", None)
+        or (getattr(primary, "detected_patterns", None) if primary is not None else None)
+        or (getattr(report, "detected_patterns", ()) if report is not None else ())
+    )
+    patterns = tuple(str(getattr(p, "value", p)) for p in (patterns_raw or ()))
+    structural_events = _extract_structural_events(structure, primary)
+
+    rvol = getattr(primary, "relative_volume_ratio", None) if primary is not None else None
+    if rvol is None and report is not None:
+        rvol = getattr(report, "rvol", None)
+        if rvol is None:
+            tf_map = getattr(report, "timeframe_analyses", None) or {}
+            pa = tf_map.get(primary_tf)
+            if pa is not None:
+                rvol = getattr(pa, "rvol", None)
+
+    vwap_pos = getattr(primary, "vwap_position", None) if primary is not None else None
+    vwap_dist = getattr(primary, "vwap_distance_pct", None) if primary is not None else None
+    ema_align = getattr(primary, "ema_alignment", None) if primary is not None else None
+    atr_pct = getattr(primary, "atr_pct", None) if primary is not None else None
+    rsi_14 = getattr(structure, "rsi_14", None) if structure is not None else None
+
+    if trend_15m is None:
+        tf_15m = confirming.get("15m")
+        if tf_15m is not None and getattr(tf_15m, "timeframe_status", None) == "AVAILABLE":
+            trend_15m = str(getattr(getattr(tf_15m, "directional_lean", None), "value", getattr(tf_15m, "directional_lean", ""))) or None
+
+    entry_price = getattr(assessment, "entry_price", None)
+    ref_price = reference_price if reference_price is not None else entry_price
+    if above_ema_21 is None and primary is not None and ref_price is not None:
+        ema_med = getattr(primary, "ema_medium", None)
+        if ema_med is not None:
+            above_ema_21 = float(ref_price) > float(ema_med)
+
+    stop_loss = getattr(assessment, "invalidation_price", None)
+    if stop_loss is None:
+        stop_loss = getattr(assessment, "stop_loss", None)
+    target_price = getattr(assessment, "target_price", None)
+    rr_ratio = getattr(assessment, "risk_reward_ratio", None)
+
+    reasons = getattr(assessment, "rationale", None) or getattr(assessment, "reasons", None) or ()
     evidence = tuple(str(r) for r in reasons)
+    session_bucket = classify_market_session(pred_ts)
 
     pred_rec = AgentPredictionRecord(
         agent_id="candle_timing_agent",
@@ -279,20 +533,31 @@ def adapt_candle_timing_assessment(
         supporting_evidence=evidence,
         features_and_indicators={
             "primary_timeframe": primary_tf,
+            "timeframes_available": list(tfs_avail),
+            "market_session": session_bucket,
             "patterns": list(patterns),
+            "structural_events": list(structural_events),
             "rvol": rvol,
+            "vwap_position": vwap_pos,
+            "vwap_distance_pct": vwap_dist,
+            "ema_alignment": ema_align,
+            "rsi_14": rsi_14,
+            "atr_pct": atr_pct,
             "trend_15m": trend_15m,
             "above_ema_21": above_ema_21,
             "alignment_status": alignment_str,
             "central_direction": central_dir,
-            "entry_price": getattr(assessment, "entry_price", None),
-            "stop_loss": getattr(assessment, "stop_loss", None),
-            "target_price": getattr(assessment, "target_price", None),
+            "entry_price": entry_price,
+            "stop_loss": stop_loss,
+            "target_price": target_price,
+            "risk_reward_ratio": rr_ratio,
         },
         market_regime=market_regime,
         validity_period_minutes=60,
         data_references=data_references,
         model_or_strategy_version=f"candle_timing:{agent_version}",
+        record_source=record_source,  # type: ignore[arg-type]
+        session_type=session_type,
         independent_before_collaboration=True,
     )
 
@@ -302,17 +567,33 @@ def adapt_candle_timing_assessment(
         observation_timestamp=pred_ts,
         data_cutoff_timestamp=cutoff_ts,
         primary_timeframe=primary_tf,
+        timeframes_available=tfs_avail,
+        market_session=session_bucket,
         candle_bias=candle_bias,
         candle_decision=decision_str,
         central_direction=central_dir,
+        central_response_decision=decision_str,
+        final_execution_decision=final_execution_decision,
+        council_decision_id=council_decision_id,
         alignment_status=alignment_str,
         patterns=patterns,
+        structural_events=structural_events,
         rvol=float(rvol) if isinstance(rvol, (int, float)) and not isinstance(rvol, bool) else None,
+        vwap_position=str(vwap_pos) if vwap_pos is not None else None,
+        vwap_distance_pct=float(vwap_dist) if isinstance(vwap_dist, (int, float)) and not isinstance(vwap_dist, bool) else None,
+        ema_alignment=str(ema_align) if ema_align is not None else None,
+        rsi_14=float(rsi_14) if isinstance(rsi_14, (int, float)) and not isinstance(rsi_14, bool) else None,
+        atr_pct=float(atr_pct) if isinstance(atr_pct, (int, float)) and not isinstance(atr_pct, bool) else None,
         trend_15m=trend_15m,
+        nifty_direction=nifty_direction,
         market_regime=market_regime,
         above_ema_21=above_ema_21,
         quality_score=max(0.0, min(1.0, quality_f)) if quality_f is not None else None,
-        reference_price=reference_price if reference_price is not None else getattr(assessment, "entry_price", None),
+        reference_price=float(ref_price) if isinstance(ref_price, (int, float)) and not isinstance(ref_price, bool) else None,
+        stop_loss=float(stop_loss) if isinstance(stop_loss, (int, float)) and not isinstance(stop_loss, bool) else None,
+        target_price=float(target_price) if isinstance(target_price, (int, float)) and not isinstance(target_price, bool) else None,
+        risk_reward_ratio=float(rr_ratio) if isinstance(rr_ratio, (int, float)) and not isinstance(rr_ratio, bool) else None,
+        record_source=record_source,  # type: ignore[arg-type]
     )
     return pred_rec, obs_rec
 

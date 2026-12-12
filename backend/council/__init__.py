@@ -3,25 +3,34 @@
 Additive package unifying existing BharatAlpha agents across ``backend/`` and
 ``trader/`` via read-only adapters, an immutable append-only performance ledger,
 shared outcome evaluation, shadow-mode Intelligence Council, 3-layer memory,
-dashboard reporting, and walk-forward validated adaptive weighting.
+Candle Agent learning & memory, dashboard reporting, and walk-forward validated
+adaptive weighting.
 """
 from backend.council.adapters import (
     adapt_candle_timing_assessment,
     adapt_central_directional_hypothesis,
     adapt_deterministic_risk_from_evidence,
     adapt_execution_from_evidence,
+    adapt_independent_candle_report,
     adapt_intraday_market_message,
     adapt_market_intelligence_from_evidence,
     adapt_microstructure_message,
     adapt_phase6_risk_assessment,
     adapt_quant_prediction_payload,
+    classify_market_session,
     collect_and_record_from_evidence,
 )
+from backend.council.candle_bridge import (
+    BridgedEvaluationRecords,
+    CandleLedgerBridge,
+)
 from backend.council.candle_learning import (
+    CandleAgentMemoryStore,
     CandleIntelligenceLearningLoop,
     bucket_ema_position,
     bucket_rvol,
     classify_central_alignment,
+    evaluate_candle_cross_agent_learning,
 )
 from backend.council.council import (
     ALL_PILLARS,
@@ -58,6 +67,12 @@ from backend.council.outcome_settlement import (
     settle_intraday_prediction,
 )
 from backend.council.reporting import IntelligenceReportBuilder
+from backend.council.runtime import (
+    SafeCandleBridgeWrapper,
+    build_runtime_candle_bridge,
+    resolve_default_council_dir,
+    run_learning_health_check,
+)
 from backend.council.schemas import (
     COUNCIL_SCHEMA_VERSION,
     AgentOutcomeRecord,
@@ -67,28 +82,36 @@ from backend.council.schemas import (
     CouncilDecisionRecord,
     DirectionAssessment,
     HorizonName,
+    LifecycleState,
     OutcomeStatus,
     PillarName,
+    RecordSource,
     canonical_sha256,
     make_outcome_id,
     make_prediction_id,
 )
 from backend.council.weighting import (
+    AdaptiveCandleProposal,
     AdaptiveWeightOptimizer,
     WeightConfig,
     WeightConfigRegistry,
+    propose_candle_adaptive_improvements,
 )
 
 __all__ = [
     "ALL_PILLARS",
     "COUNCIL_SCHEMA_VERSION",
     "DAILY_HORIZON_SESSIONS",
+    "AdaptiveCandleProposal",
     "AdaptiveWeightOptimizer",
     "AgentMetricsSummary",
     "AgentOutcomeRecord",
     "AgentPredictionRecord",
     "BharatAlphaIntelligenceCouncil",
+    "BridgedEvaluationRecords",
+    "CandleAgentMemoryStore",
     "CandleIntelligenceLearningLoop",
+    "CandleLedgerBridge",
     "CandleObservationRecord",
     "CollectiveMemoryStore",
     "CouncilDecisionAction",
@@ -101,9 +124,12 @@ __all__ = [
     "IntelligenceReportBuilder",
     "InteractionMemoryEntry",
     "LedgerIntegrityError",
+    "LifecycleState",
     "OutcomeReferenceError",
     "OutcomeStatus",
     "PillarName",
+    "RecordSource",
+    "SafeCandleBridgeWrapper",
     "SharedLearningEngine",
     "StrategyMemoryEntry",
     "UnifiedPerformanceLedger",
@@ -113,6 +139,7 @@ __all__ = [
     "adapt_central_directional_hypothesis",
     "adapt_deterministic_risk_from_evidence",
     "adapt_execution_from_evidence",
+    "adapt_independent_candle_report",
     "adapt_intraday_market_message",
     "adapt_market_intelligence_from_evidence",
     "adapt_microstructure_message",
@@ -120,17 +147,23 @@ __all__ = [
     "adapt_quant_prediction_payload",
     "bucket_ema_position",
     "bucket_rvol",
+    "build_runtime_candle_bridge",
     "canonical_sha256",
     "classify_agent_profiles",
     "classify_central_alignment",
+    "classify_market_session",
     "collect_and_record_from_evidence",
     "compute_brier_score",
     "compute_calibration_ece",
     "compute_metrics_for_outcomes",
     "compute_roc_auc",
     "evaluate_agreement_vs_disagreement",
+    "evaluate_candle_cross_agent_learning",
     "make_outcome_id",
     "make_prediction_id",
+    "propose_candle_adaptive_improvements",
+    "resolve_default_council_dir",
+    "run_learning_health_check",
     "run_shadow_council_replay",
     "settle_daily_predictions",
     "settle_intraday_prediction",

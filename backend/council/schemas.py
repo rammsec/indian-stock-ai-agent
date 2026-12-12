@@ -22,7 +22,17 @@ PillarName = Literal["QUANTITATIVE", "PRICE_ACTION", "MARKET", "EXECUTION", "RIS
 HorizonName = Literal["INTRADAY_BAR", "INTRADAY_SESSION", "1D", "3D", "5D", "10D"]
 DirectionAssessment = Literal["BULLISH", "BEARISH", "NEUTRAL"]
 CouncilDecisionAction = Literal["BUY", "HOLD", "WAIT", "NO TRADE", "EXIT"]
-OutcomeStatus = Literal["MATURED", "INVALID", "UNAVAILABLE"]
+OutcomeStatus = Literal["MATURED", "INVALID", "UNAVAILABLE", "NOT_SETTLED", "DATA_UNAVAILABLE"]
+RecordSource = Literal["LIVE_PAPER", "HISTORICAL_REAL_AGENT", "OFFLINE_REPLAY", "SYNTHETIC_BASELINE"]
+LifecycleState = Literal[
+    "CREATED",
+    "RECORDED",
+    "PENDING_SETTLEMENT",
+    "MATURED",
+    "SETTLED",
+    "EVALUATED",
+    "DATA_UNAVAILABLE",
+]
 
 
 def _require_tz_aware(dt: datetime, field_name: str) -> datetime:
@@ -86,6 +96,9 @@ class AgentPredictionRecord(BaseModel):
     expires_at: Optional[datetime] = None
     data_references: tuple[str, ...] = Field(default_factory=tuple)
     model_or_strategy_version: str = Field(min_length=1)
+    record_source: RecordSource = Field(default="LIVE_PAPER")
+    session_type: Optional[str] = None
+    data_version: Optional[str] = None
     independent_before_collaboration: bool = Field(default=True)
     content_hash: str = Field(default="")
 
@@ -177,6 +190,13 @@ class AgentOutcomeRecord(BaseModel):
     council_decision: Optional[CouncilDecisionAction] = None
     subsequent_trade_pnl_pct: Optional[float] = None
     subsequent_trade_pnl_inr: Optional[float] = None
+    stop_loss_hit: Optional[bool] = None
+    target_hit: Optional[bool] = None
+    stop_loss_effective: Optional[bool] = None
+    false_breakout: Optional[bool] = None
+    failed_reversal: Optional[bool] = None
+    record_source: RecordSource = Field(default="LIVE_PAPER")
+    data_version: Optional[str] = None
     outcome_status: OutcomeStatus = "MATURED"
     content_hash: str = Field(default="")
 
@@ -276,7 +296,13 @@ class CouncilDecisionRecord(BaseModel):
 
 
 class CandleObservationRecord(BaseModel):
-    """Immutable Candle Intelligence observation for the Phase 2 learning loop."""
+    """Immutable Candle Intelligence observation for the Candle learning loop.
+
+    Explicitly separates:
+    - Independent Candle prediction (``candle_bias``)
+    - Candle response to Central Agent (``candle_decision`` / ``central_response_decision``)
+    - Final execution / Council decision (``final_execution_decision``)
+    """
 
     model_config = ConfigDict(extra="forbid", frozen=True)
 
@@ -287,17 +313,33 @@ class CandleObservationRecord(BaseModel):
     observation_timestamp: datetime
     data_cutoff_timestamp: datetime
     primary_timeframe: str = Field(default="1h")
+    timeframes_available: tuple[str, ...] = Field(default_factory=tuple)
+    market_session: Optional[str] = None
     candle_bias: DirectionAssessment
     candle_decision: str = Field(min_length=1)
     central_direction: Optional[DirectionAssessment] = None
+    central_response_decision: Optional[str] = None
+    final_execution_decision: Optional[str] = None
+    council_decision_id: Optional[str] = None
     alignment_status: Optional[str] = None
     patterns: tuple[str, ...] = Field(default_factory=tuple)
+    structural_events: tuple[str, ...] = Field(default_factory=tuple)
     rvol: Optional[float] = None
+    vwap_position: Optional[str] = None
+    vwap_distance_pct: Optional[float] = None
+    ema_alignment: Optional[str] = None
+    rsi_14: Optional[float] = None
+    atr_pct: Optional[float] = None
     trend_15m: Optional[str] = None
+    nifty_direction: Optional[DirectionAssessment] = None
     market_regime: Optional[str] = None
     above_ema_21: Optional[bool] = None
     quality_score: Optional[float] = Field(default=None, ge=0.0, le=1.0)
     reference_price: Optional[float] = None
+    stop_loss: Optional[float] = None
+    target_price: Optional[float] = None
+    risk_reward_ratio: Optional[float] = None
+    record_source: RecordSource = Field(default="LIVE_PAPER")
     content_hash: str = Field(default="")
 
     @field_validator("symbol")

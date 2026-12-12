@@ -286,6 +286,21 @@ print(json.dumps({
         }
         $evalExit = $LASTEXITCODE
         Write-SoakLog "Post-session evaluator exited with code $evalExit."
+
+        $candleLearnScript = Join-Path $RepoRoot "scripts\run_candle_learning_cycle.py"
+        if (Test-Path $candleLearnScript) {
+            $councilDir = Join-Path $SoakRoot "council"
+            Write-SoakLog "Running post-market Candle learning & settlement cycle (--council-dir $councilDir)..."
+            try {
+                & $PythonExe $candleLearnScript --mode post-market --council-dir $councilDir 2>&1 | ForEach-Object {
+                    Write-SoakLog ([string]$_) "LEARN"
+                }
+                Write-SoakLog "Post-market Candle learning cycle exited with code $LASTEXITCODE."
+            }
+            catch {
+                Write-SoakLog "Post-market Candle learning cycle error (isolated): $_" "WARN"
+            }
+        }
     }
 
     exit $sessionExit

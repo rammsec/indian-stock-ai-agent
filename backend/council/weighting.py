@@ -420,3 +420,166 @@ class WeightConfigRegistry:
             }
         )
         return self.load_version(restored_id) if restored_id else None
+
+
+class AdaptiveCandleProposal(BaseModel):
+    """Non-activated, approval-gated Candle adaptive learning proposal."""
+
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    proposal_id: str
+    category: str  # PATTERN_RELIABILITY | CONFIDENCE_CALIBRATION | REGIME_PREFERENCE | ENTRY_TIMING
+    target_key: str
+    recommendation: str
+    evidence_status: str  # VALIDATED_OOS | EXPERIMENTAL_HYPOTHESIS | INSUFFICIENT_DATA
+    sample_size: int
+    oos_sample_size: int = 0
+    baseline_metric: Optional[float] = None
+    proposed_metric: Optional[float] = None
+    approval_status: str = "PENDING_HUMAN_APPROVAL"
+    thresholds_auto_modified: bool = False
+
+
+def propose_candle_adaptive_improvements(
+    ledger: UnifiedPerformanceLedger,
+    *,
+    min_samples: int = 15,
+    oos_fraction: float = 0.35,
+) -> dict[str, Any]:
+    """Generate evidence-based, approval-gated Candle improvement proposals without activating them.
+
+    Strictly preserves ``thresholds_auto_modified=False`` and requires explicit human
+    approval + walk-forward OOS validation before any proposal can be promoted.
+    """
+    from backend.council.candle_learning import CandleIntelligenceLearningLoop
+
+    loop = CandleIntelligenceLearningLoop(ledger, min_samples=min_samples)
+    report = loop.evaluate()
+
+    outcomes_by_pred = {
+        o.prediction_id: o for o in ledger.list_outcomes() if o.outcome_status == "MATURED"
+    }
+    observations = ledger.list_candle_observations()
+
+    # Chronological OOS check per pattern
+    pat_ts_outcomes: dict[str, list[tuple[datetime, AgentOutcomeRecord]]] = defaultdict(list)
+    for obs in observations:
+        out = outcomes_by_pred.get(obs.prediction_id)
+        if out is None or out.is_correct is None:
+            continue
+        for pat in (obs.patterns or ("NO_PATTERN",)):
+            pat_ts_outcomes[pat].append((obs.observation_timestamp, out))
+
+    proposals: list[dict[str, Any]] = []
+    idx = 0
+    standalone_acc = report["standalone_candle"].get("directional_accuracy")
+
+    # 1. Pattern reliability adjustments (walk-forward OOS checked)
+    for pat, ts_list in sorted(pat_ts_outcomes.items()):
+        ts_list.sort(key=lambda x: x[0])
+        n = len(ts_list)
+        if n < min_samples:
+            continue
+        split = max(1, int(round(n * (1.0 - oos_fraction))))
+        oos_outs = [o for _, o in ts_list[split:]]
+        oos_n = len(oos_outs)
+        oos_hits = sum(1 for o in oos_outs if o.is_correct is True)
+        oos_acc = round(oos_hits / oos_n, 4) if oos_n > 0 else None
+        oos_ci_low, oos_ci_high = wilson_confidence_interval(oos_hits, oos_n)
+        oos_nets = [
+            o.net_return_after_costs_pct if o.net_return_after_costs_pct is not None else o.actual_return_pct
+            for o in oos_outs
+        ]
+        oos_mean_net = round(sum(oos_nets) / len(oos_nets), 4) if oos_nets else None
+
+        if oos_n >= max(5, min_samples // 3) and oos_ci_low is not None and oos_ci_low >= 0.50 and (oos_mean_net or 0.0) > 0.0:
+            idx += 1
+            proposals.append(
+                AdaptiveCandleProposal(
+                    proposal_id=f"cprop_{idx:03d}_{pat}",
+                    category="PATTERN_RELIABILITY",
+                    target_key=pat,
+                    recommendation=f"Increase reliability weight for {pat} (OOS acc={oos_acc}, net={oos_mean_net}%)",
+                    evidence_status="VALIDATED_OOS",
+                    sample_size=n,
+                    oos_sample_size=oos_n,
+                    baseline_metric=standalone_acc,
+                    proposed_metric=oos_acc,
+                ).model_dump()
+            )
+        elif oos_n >= max(5, min_samples // 3) and oos_ci_high is not None and oos_ci_high <= 0.48 and (oos_mean_net or 0.0) <= 0.0:
+            idx += 1
+            proposals.append(
+                AdaptiveCandleProposal(
+                    proposal_id=f"cprop_{idx:03d}_{pat}",
+                    category="PATTERN_RELIABILITY",
+                    target_key=pat,
+                    recommendation=f"Demote or require extra confirmation for {pat} (OOS acc={oos_acc}, net={oos_mean_net}%)",
+                    evidence_status="VALIDATED_OOS",
+                    sample_size=n,
+                    oos_sample_size=oos_n,
+                    baseline_metric=standalone_acc,
+                    proposed_metric=oos_acc,
+                ).model_dump()
+            )
+
+    # 2. Confidence calibration adjustment check
+    hc_n = report["standalone_candle"].get("high_confidence_sample_size", 0)
+    hc_acc = report["standalone_candle"].get("high_confidence_accuracy")
+    if hc_n >= max(5, min_samples // 2) and hc_acc is not None and hc_acc < 0.60:
+        idx += 1
+        proposals.append(
+            AdaptiveCandleProposal(
+                proposal_id=f"cprop_{idx:03d}_calibration",
+                category="CONFIDENCE_CALIBRATION",
+                target_key="timing_quality_score",
+                recommendation=f"Recalibrate high-confidence threshold: high-conf empirical accuracy is {hc_acc} (n={hc_n})",
+                evidence_status="EXPERIMENTAL_HYPOTHESIS",
+                sample_size=hc_n,
+                baseline_metric=0.70,
+                proposed_metric=hc_acc,
+            ).model_dump()
+        )
+
+    # 3. Market-regime-specific pattern preferences
+    for key, m in sorted(report["by_pattern_regime"].items()):
+        if m["directional_sample_size"] >= min_samples and (m["accuracy_ci_low"] or 0.0) >= 0.50 and (m["mean_net_return_after_costs_pct"] or 0.0) > 0.0:
+            idx += 1
+            proposals.append(
+                AdaptiveCandleProposal(
+                    proposal_id=f"cprop_{idx:03d}_regime",
+                    category="REGIME_PREFERENCE",
+                    target_key=key,
+                    recommendation=f"Prefer {key} (acc={m['directional_accuracy']}, net={m['mean_net_return_after_costs_pct']}%)",
+                    evidence_status="EXPERIMENTAL_HYPOTHESIS",
+                    sample_size=m["directional_sample_size"],
+                    baseline_metric=standalone_acc,
+                    proposed_metric=m["directional_accuracy"],
+                ).model_dump()
+            )
+
+    # 4. Entry timing improvements by market session
+    for sess, m in sorted(report["by_market_session"].items()):
+        if m["directional_sample_size"] >= min_samples and (m["directional_accuracy"] or 1.0) < 0.45 and (m["mean_net_return_after_costs_pct"] or 0.0) < 0.0:
+            idx += 1
+            proposals.append(
+                AdaptiveCandleProposal(
+                    proposal_id=f"cprop_{idx:03d}_timing_{sess}",
+                    category="ENTRY_TIMING",
+                    target_key=sess,
+                    recommendation=f"Tighten entry filter during {sess} (acc={m['directional_accuracy']}, net={m['mean_net_return_after_costs_pct']}%)",
+                    evidence_status="EXPERIMENTAL_HYPOTHESIS",
+                    sample_size=m["directional_sample_size"],
+                    baseline_metric=standalone_acc,
+                    proposed_metric=m["directional_accuracy"],
+                ).model_dump()
+            )
+
+    return {
+        "generated_at": datetime.now(IST).isoformat(),
+        "thresholds_auto_modified": False,
+        "approval_required": True,
+        "min_samples_threshold": min_samples,
+        "proposal_count": len(proposals),
+        "proposals": proposals,
+    }

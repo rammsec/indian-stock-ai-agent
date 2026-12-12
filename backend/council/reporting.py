@@ -152,30 +152,106 @@ class IntelligenceReportBuilder:
         ledger: UnifiedPerformanceLedger,
         memory_store: Optional[CollectiveMemoryStore] = None,
         *,
+        weights_dir: str | Path = "data/council/weights",
         min_samples: int = 20,
     ) -> None:
         self.ledger = ledger
         self.memory_store = memory_store or CollectiveMemoryStore(ledger, min_agent_samples=min_samples)
+        self.weights_dir = Path(weights_dir)
         self.min_samples = min_samples
 
     def build_dashboard_payload(self, *, persist_memory: bool = False) -> dict[str, Any]:
+        from backend.council.candle_learning import CandleAgentMemoryStore
+        from backend.council.weighting import WeightConfigRegistry, propose_candle_adaptive_improvements
+
         learning = SharedLearningEngine(self.ledger, min_samples=self.min_samples).evaluate()
-        candle = CandleIntelligenceLearningLoop(self.ledger, min_samples=min(15, self.min_samples)).evaluate()
+        candle_min = min(15, self.min_samples)
+        candle = CandleIntelligenceLearningLoop(self.ledger, min_samples=candle_min).evaluate()
+        candle_mem_store = CandleAgentMemoryStore(
+            self.ledger,
+            memory_path=self.memory_store.memory_dir / "candle_agent_memory.json",
+            min_samples=candle_min,
+        )
         if persist_memory:
             memory = self.memory_store.rebuild_and_persist_all()
+            candle_memory = candle_mem_store.build_and_persist()
         else:
             memory = {
                 "individual_memory": self.memory_store.build_individual_memory(),
                 "collective_memory": self.memory_store.build_collective_memory(),
                 "strategy_memory": self.memory_store.build_strategy_memory(),
             }
+            candle_memory = candle_mem_store.load()
+
+        proposals_report = propose_candle_adaptive_improvements(self.ledger, min_samples=candle_min)
+        registry = WeightConfigRegistry(self.weights_dir)
+        active_weights = registry.get_active_config()
+
         council_summary = _compute_council_vs_individuals(self.ledger)
         over_time = _compute_performance_over_time(self.ledger)
         chain_status = self.ledger.verify_all_chains()
 
+        candle_preds = self.ledger.list_predictions(agent_id="candle_timing_agent")
+        candle_outcomes = [o for o in self.ledger.list_outcomes(agent_id="candle_timing_agent") if o.outcome_status == "MATURED"]
+        lifecycle = self.ledger.get_lifecycle_summary()
+        now_iso = datetime.now(IST).isoformat()
+
+        operational_health = {
+            "last_successful_learning_run": now_iso,
+            "ledger_integrity_valid": chain_status["all_valid"],
+            "recovered_truncated_tails": chain_status.get("recovered_truncated_tails", 0),
+            "predictions_recorded": lifecycle["total_recorded"],
+            "pending_settlements": lifecycle["pending_settlement"],
+            "matured_settlements": lifecycle["matured_settled"],
+            "data_unavailable_count": lifecycle["data_unavailable"],
+        }
+        population_separation = {
+            "by_record_source": lifecycle["by_record_source"],
+            "excluded_synthetic_outcomes_from_genuine_metrics": learning.get("excluded_synthetic_outcomes", 0),
+            "central_comparison_status": candle["cross_agent_learning"].get(
+                "central_comparison_status", "CENTRAL_COMPARISON_UNAVAILABLE"
+            ),
+            "genuine_central_co_evaluations": candle["cross_agent_learning"].get(
+                "genuine_central_co_evaluations", 0
+            ),
+        }
+
+        candle_dashboard = {
+            "total_candle_predictions": len(candle_preds),
+            "settled_predictions": len(candle_outcomes),
+            "unsettled_predictions": max(0, len(candle_preds) - len(candle_outcomes)),
+            "standalone_metrics": candle["standalone_candle"],
+            "trade_diagnostics": candle["trade_diagnostics"],
+            "performance_by_timeframe": candle["by_timeframe"],
+            "performance_by_pattern": candle["by_pattern"],
+            "performance_by_structural_event": candle["by_structural_event"],
+            "performance_by_market_regime": candle["by_pattern_regime"],
+            "performance_by_market_session": candle["by_market_session"],
+            "candle_vs_central": candle["cross_agent_learning"],
+            "high_value_patterns": candle["high_value_patterns"],
+            "frequent_but_unproven_patterns": candle["frequent_but_unproven_patterns"],
+            "proposed_improvements_awaiting_approval": proposals_report,
+            "thresholds_auto_modified": False,
+            "evidence_classification": {
+                "actual_historical_observations": candle["total_candle_observations"],
+                "matured_outcome_statistics_count": candle["settled_candle_observations"],
+                "experimental_findings_count": sum(
+                    1 for p in proposals_report["proposals"] if p["evidence_status"] == "EXPERIMENTAL_HYPOTHESIS"
+                ),
+                "validated_oos_proposals_pending_approval": sum(
+                    1 for p in proposals_report["proposals"] if p["evidence_status"] == "VALIDATED_OOS"
+                ),
+                "approved_adaptive_changes_in_production": (
+                    active_weights.version_id if active_weights is not None else None
+                ),
+            },
+        }
+
         payload: dict[str, Any] = {
             "report_type": "bharatalpha_intelligence_council_dashboard",
-            "generated_at": datetime.now(IST).isoformat(),
+            "generated_at": now_iso,
+            "operational_health": operational_health,
+            "population_separation": population_separation,
             "ledger_integrity": chain_status,
             "agent_performance_comparison": learning["by_agent"],
             "agent_profiles": learning["agent_profiles"],
@@ -199,11 +275,14 @@ class IntelligenceReportBuilder:
                 },
             },
             "candle_intelligence_performance": candle,
+            "candle_learning_dashboard": candle_dashboard,
             "collective_memory_summary": {
                 "individual_agents_tracked": len(memory["individual_memory"]["agents"]),
                 "collective_interactions_tracked": len(memory["collective_memory"]["interactions"]),
                 "validated_oos_strategies": len(memory["strategy_memory"]["validated_strategies"]),
+                "candle_memory_persisted": candle_memory is not None,
                 "memory_layers": memory,
+                "candle_agent_memory": candle_memory,
             },
             "performance_over_time": over_time,
         }
@@ -245,6 +324,9 @@ class IntelligenceReportBuilder:
             ]
         )
         cs = data["council_vs_individuals"]
+        cd = data["candle_learning_dashboard"]
+        ec = cd["evidence_classification"]
+        cc = cd["candle_vs_central"]["case_counts"]
         lines.extend(
             [
                 f"- **Total Council Decisions**: {cs['total_council_decisions']} (`{cs['action_counts']}`)",
@@ -253,14 +335,25 @@ class IntelligenceReportBuilder:
                 f"- **WAIT Decisions Avoiding Losses**: {cs['wait_decisions_avoided_loss_count']} (avg avoided: {cs['wait_decisions_avg_avoided_loss_pct']}%)",
                 f"- **NO TRADE Missed Opportunities**: {cs['no_trade_missed_opp_count']} (avg missed: {cs['no_trade_avg_missed_opp_pct']}%)",
                 "",
-                "## 4. Candle Intelligence Learning Loop",
-                f"- **Settled Candle Observations**: {data['candle_intelligence_performance']['settled_candle_observations']}",
-                f"- **Thresholds Auto-Modified**: `{data['candle_intelligence_performance']['thresholds_auto_modified']}`",
+                "## 4. Candle Learning Dashboard",
+                f"- **Total Candle Predictions**: {cd['total_candle_predictions']} (Settled: {cd['settled_predictions']}, Unsettled: {cd['unsettled_predictions']})",
+                f"- **Standalone Accuracy**: {cd['standalone_metrics']['directional_accuracy']} (MFE: {cd['standalone_metrics']['mean_mfe_pct']}%, MAE: {cd['standalone_metrics']['mean_mae_pct']}%)",
+                f"- **Stop-Loss Effectiveness Rate**: {cd['trade_diagnostics']['stop_loss_effectiveness_rate']} | **False Breakout Freq**: {cd['trade_diagnostics']['false_breakout_frequency']} | **Failed Reversal Freq**: {cd['trade_diagnostics']['failed_reversal_frequency']}",
+                f"- **Candle vs Central Cases**: `{cc}`",
+                f"- **Thresholds Auto-Modified**: `{cd['thresholds_auto_modified']}`",
+                "",
+                "### Evidence Status Classification (Never Conflate Proposals with Proven Production Changes)",
+                f"- **Actual Historical Observations**: {ec['actual_historical_observations']}",
+                f"- **Matured Outcome Statistics**: {ec['matured_outcome_statistics_count']}",
+                f"- **Experimental Findings (Unvalidated)**: {ec['experimental_findings_count']}",
+                f"- **Validated OOS Proposals Pending Human Approval**: {ec['validated_oos_proposals_pending_approval']}",
+                f"- **Approved Adaptive Changes Active in Production**: `{ec['approved_adaptive_changes_in_production']}`",
                 "",
                 "## 5. 3-Layer Collective Memory Summary",
                 f"- **Individual Agents Tracked**: {data['collective_memory_summary']['individual_agents_tracked']}",
                 f"- **Collective Interactions Tracked**: {data['collective_memory_summary']['collective_interactions_tracked']}",
                 f"- **Validated OOS Strategies**: {data['collective_memory_summary']['validated_oos_strategies']}",
+                f"- **Candle Agent Memory Persisted**: `{data['collective_memory_summary']['candle_memory_persisted']}`",
                 "",
             ]
         )
