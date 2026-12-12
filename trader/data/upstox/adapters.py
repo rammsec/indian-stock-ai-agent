@@ -171,8 +171,9 @@ class UpstoxReadOnlyMarketFeed(BaseMarketFeed):
         return self._credentials
 
     def _default_http_get(self, url: str, headers: dict[str, str]) -> dict[str, Any]:
-        assert_read_only_upstox_url(url)
-        resp = httpx.get(url, headers=headers, timeout=15.0)
+        from .safety import validated_upstox_http_get
+
+        resp = validated_upstox_http_get(url, headers=headers, timeout=15.0)
         resp.raise_for_status()
         return resp.json()
 
