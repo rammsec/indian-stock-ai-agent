@@ -485,6 +485,15 @@ print(json.dumps({
         }
         $evalExit = $LASTEXITCODE
         Write-SoakLog "Post-session evaluator exited with code $evalExit."
+
+        $learnScript = Join-Path $RepoRoot "scripts\run_post_session_learning.py"
+        if (Test-Path -LiteralPath $learnScript) {
+            Write-SoakLog "Running post-session AI/ML learning & outcome ledger update..."
+            & $PythonExe $learnScript --soak-dir $SoakRoot --output-dir $SoakRoot 2>&1 | ForEach-Object {
+                Write-SoakLog ([string]$_) "LEARN"
+            }
+            Write-SoakLog "Post-session AI/ML learning exited with code $LASTEXITCODE."
+        }
     }
 
     Stop-SoakStatusHeartbeat
