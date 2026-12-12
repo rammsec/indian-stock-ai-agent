@@ -193,6 +193,28 @@ class IntelligenceReportBuilder:
 
         candle_preds = self.ledger.list_predictions(agent_id="candle_timing_agent")
         candle_outcomes = [o for o in self.ledger.list_outcomes(agent_id="candle_timing_agent") if o.outcome_status == "MATURED"]
+        lifecycle = self.ledger.get_lifecycle_summary()
+        now_iso = datetime.now(IST).isoformat()
+
+        operational_health = {
+            "last_successful_learning_run": now_iso,
+            "ledger_integrity_valid": chain_status["all_valid"],
+            "recovered_truncated_tails": chain_status.get("recovered_truncated_tails", 0),
+            "predictions_recorded": lifecycle["total_recorded"],
+            "pending_settlements": lifecycle["pending_settlement"],
+            "matured_settlements": lifecycle["matured_settled"],
+            "data_unavailable_count": lifecycle["data_unavailable"],
+        }
+        population_separation = {
+            "by_record_source": lifecycle["by_record_source"],
+            "excluded_synthetic_outcomes_from_genuine_metrics": learning.get("excluded_synthetic_outcomes", 0),
+            "central_comparison_status": candle["cross_agent_learning"].get(
+                "central_comparison_status", "CENTRAL_COMPARISON_UNAVAILABLE"
+            ),
+            "genuine_central_co_evaluations": candle["cross_agent_learning"].get(
+                "genuine_central_co_evaluations", 0
+            ),
+        }
 
         candle_dashboard = {
             "total_candle_predictions": len(candle_preds),
@@ -227,7 +249,9 @@ class IntelligenceReportBuilder:
 
         payload: dict[str, Any] = {
             "report_type": "bharatalpha_intelligence_council_dashboard",
-            "generated_at": datetime.now(IST).isoformat(),
+            "generated_at": now_iso,
+            "operational_health": operational_health,
+            "population_separation": population_separation,
             "ledger_integrity": chain_status,
             "agent_performance_comparison": learning["by_agent"],
             "agent_profiles": learning["agent_profiles"],

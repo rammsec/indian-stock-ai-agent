@@ -67,6 +67,12 @@ from backend.council.outcome_settlement import (
     settle_intraday_prediction,
 )
 from backend.council.reporting import IntelligenceReportBuilder
+from backend.council.runtime import (
+    SafeCandleBridgeWrapper,
+    build_runtime_candle_bridge,
+    resolve_default_council_dir,
+    run_learning_health_check,
+)
 from backend.council.schemas import (
     COUNCIL_SCHEMA_VERSION,
     AgentOutcomeRecord,
@@ -76,8 +82,10 @@ from backend.council.schemas import (
     CouncilDecisionRecord,
     DirectionAssessment,
     HorizonName,
+    LifecycleState,
     OutcomeStatus,
     PillarName,
+    RecordSource,
     canonical_sha256,
     make_outcome_id,
     make_prediction_id,
@@ -116,9 +124,12 @@ __all__ = [
     "IntelligenceReportBuilder",
     "InteractionMemoryEntry",
     "LedgerIntegrityError",
+    "LifecycleState",
     "OutcomeReferenceError",
     "OutcomeStatus",
     "PillarName",
+    "RecordSource",
+    "SafeCandleBridgeWrapper",
     "SharedLearningEngine",
     "StrategyMemoryEntry",
     "UnifiedPerformanceLedger",
@@ -136,6 +147,7 @@ __all__ = [
     "adapt_quant_prediction_payload",
     "bucket_ema_position",
     "bucket_rvol",
+    "build_runtime_candle_bridge",
     "canonical_sha256",
     "classify_agent_profiles",
     "classify_central_alignment",
@@ -150,6 +162,8 @@ __all__ = [
     "make_outcome_id",
     "make_prediction_id",
     "propose_candle_adaptive_improvements",
+    "resolve_default_council_dir",
+    "run_learning_health_check",
     "run_shadow_council_replay",
     "settle_daily_predictions",
     "settle_intraday_prediction",
