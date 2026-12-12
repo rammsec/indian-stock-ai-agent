@@ -39,7 +39,7 @@ param(
     [string]$RepoRoot = (Resolve-Path (Join-Path $PSScriptRoot "..\..")).Path,
 
     [Parameter()]
-    [ValidateSet("zerodha", "angel_one")]
+    [ValidateSet("zerodha", "angel_one", "upstox")]
     [string]$Provider = "zerodha",
 
     [Parameter()]

@@ -320,10 +320,23 @@ def test_secret_redaction_and_credentials_repr() -> None:
 
 
 def test_auth_missing_env_vars(monkeypatch: pytest.MonkeyPatch) -> None:
-    for key in ("UPSTOX_API_KEY", "UPSTOX_API_SECRET", "UPSTOX_ACCESS_TOKEN"):
+    for key in ("UPSTOX_API_KEY", "UPSTOX_API_SECRET", "UPSTOX_ACCESS_TOKEN", "UPSTOX_ANALYTICS_ACCESS_TOKEN"):
         monkeypatch.delenv(key, raising=False)
     with pytest.raises(UpstoxCredentialsMissingError):
         UpstoxCredentials.from_env()
+
+
+def test_auth_analytics_token_precedence(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("UPSTOX_API_KEY", "k_test_1234")
+    monkeypatch.setenv("UPSTOX_API_SECRET", "s_test_1234")
+    monkeypatch.setenv("UPSTOX_ACCESS_TOKEN", "daily_tok_1111")
+    monkeypatch.setenv("UPSTOX_ANALYTICS_ACCESS_TOKEN", "analytics_tok_9999")
+    creds = UpstoxCredentials.from_env()
+    assert creds.access_token == "analytics_tok_9999"
+
+    monkeypatch.delenv("UPSTOX_ACCESS_TOKEN", raising=False)
+    creds2 = UpstoxCredentials.from_env()
+    assert creds2.access_token == "analytics_tok_9999"
 
 
 def test_auth_success_and_ws_authorize() -> None:

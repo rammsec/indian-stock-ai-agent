@@ -71,6 +71,7 @@ jobs:
         env:
           UPSTOX_API_KEY: ${{ secrets.UPSTOX_API_KEY }}
           UPSTOX_API_SECRET: ${{ secrets.UPSTOX_API_SECRET }}
+          UPSTOX_ANALYTICS_ACCESS_TOKEN: ${{ secrets.UPSTOX_ANALYTICS_ACCESS_TOKEN }}
           UPSTOX_ACCESS_TOKEN: ${{ secrets.UPSTOX_ACCESS_TOKEN }}
         run: |
           python scripts/run_upstox_live_collector.py \
