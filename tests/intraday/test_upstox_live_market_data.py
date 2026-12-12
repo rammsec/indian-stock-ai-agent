@@ -872,3 +872,68 @@ def test_cli_preflight_and_dry_run_support_upstox(monkeypatch: pytest.MonkeyPatc
         ]
     )
     assert rc == 0
+
+
+def test_autonomous_both_with_1400_short_cutoff_stepdown(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    from datetime import date, time
+    from trader.authority.gate import MandatoryExecutionGate
+    from trader.portfolio.ledger import IntradayPaperPortfolio
+    from trader.risk.engine import DeterministicRiskEngine
+    from trader.timing.autonomous_session_controller import (
+        AutonomousLongOnlySessionController,
+        SessionStage,
+    )
+
+    monkeypatch.setenv("UPSTOX_API_KEY", "k_test_1234")
+    monkeypatch.setenv("UPSTOX_API_SECRET", "s_test_1234")
+    monkeypatch.setenv("UPSTOX_ANALYTICS_ACCESS_TOKEN", "a_test_1234")
+
+    session_day = date(2026, 12, 14)  # Monday NSE trading day
+    portfolio = IntradayPaperPortfolio(initial_capital=50_000.0)
+    risk = DeterministicRiskEngine()
+    gate = MandatoryExecutionGate(risk_engine=risk)
+
+    ctrl = AutonomousLongOnlySessionController(
+        session_date=session_day,
+        provider="upstox",
+        symbols=("RELIANCE", "TCS", "ITC", "TATAELXSI", "BIRLACABLE"),
+        output_dir=tmp_path / "soak",
+        min_observation_bars=2,
+        allow_short_until_ist=time(14, 0),
+    )
+    pf = ctrl.run_preflight(risk_engine=risk, portfolio=portfolio, token_map_valid=True)
+    assert pf.passed is True
+
+    ctrl.start_observation(gate, _ist(2026, 12, 14, 9, 15, 0))
+    for minute in range(15, 30):
+        ctrl.record_tick_health(_ist(2026, 12, 14, 9, minute, 30), execution_gate=gate)
+        ctrl.record_completed_1m_bar(_ist(2026, 12, 14, 9, minute + 1 if minute < 29 else 30, 0))
+
+    # At 09:30 IST -> transitions to ALLOW_BOTH (long + short permitted)
+    dec_0930 = ctrl.evaluate_0930_transition(
+        execution_gate=gate,
+        risk_engine=risk,
+        portfolio=portfolio,
+        current_time=_ist(2026, 12, 14, 9, 30, 0),
+    )
+    assert dec_0930.transitioned is True
+    assert ctrl.stage == SessionStage.AUTONOMOUS_ALLOW_LONG
+    active_0930 = gate.get_active_human_instruction("RELIANCE", _ist(2026, 12, 14, 10, 0, 0))
+    assert active_0930 is not None
+    assert active_0930.permission == PermissionType.ALLOW_BOTH
+
+    # At 14:00 IST -> automatically steps down to ALLOW_LONG (no new shorts after 2:00 PM)
+    dec_1400 = ctrl.evaluate_0930_transition(
+        execution_gate=gate,
+        risk_engine=risk,
+        portfolio=portfolio,
+        current_time=_ist(2026, 12, 14, 14, 0, 0),
+    )
+    assert dec_1400.transitioned is True
+    assert any("SHORT_CUTOFF_1400_IST" in r for r in dec_1400.reasons)
+    active_1405 = gate.get_active_human_instruction("RELIANCE", _ist(2026, 12, 14, 14, 5, 0))
+    assert active_1405 is not None
+    assert active_1405.permission == PermissionType.ALLOW_LONG
+

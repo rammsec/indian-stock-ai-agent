@@ -117,6 +117,7 @@ class LivePaperConfig:
     requested_quantity: int = 50
     min_ml_win_prob: float | None = None
     archive_timeframes: tuple[TimeframeName, ...] = ("1s", "1m", "5m")
+    short_entry_end_ist: time | None = None
 
 
 @dataclass
@@ -711,8 +712,14 @@ class LivePaperTradingRunner:
                     elif eff_dir == "BEARISH" and overlays.supertrend_direction == "BEARISH":
                         want_side = "SELL"
 
-                # Long-only standing mode: strictly reject any short-opening entry candidate
+                # Long-only standing mode or post-short-cutoff window: reject any short-opening entry candidate
                 if want_side == "SELL" and self.long_only_standing_mode:
+                    want_side = None
+                if (
+                    want_side == "SELL"
+                    and self.config.short_entry_end_ist is not None
+                    and t_ist >= self.config.short_entry_end_ist
+                ):
                     want_side = None
 
                 signal_key = f"{sym}|{ts_open.isoformat()}|{want_side}" if want_side is not None else ""

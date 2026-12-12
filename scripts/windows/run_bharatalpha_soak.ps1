@@ -66,6 +66,9 @@ param(
     [switch]$ObservationOnly,
 
     [Parameter()]
+    [switch]$AllowShortUntil1400,
+
+    [Parameter()]
     [switch]$DryRun,
 
     [Parameter()]
@@ -459,6 +462,10 @@ print(json.dumps({
     if ($ObservationOnly) {
         Write-SoakLog "Launching observation-only live-feed soak (--observation-only; NO_NEW_ENTRIES held throughout)..."
         $liveArgs = $baseArgs + @("--observation-only")
+    }
+    elseif ($AllowShortUntil1400) {
+        Write-SoakLog "Launching autonomous paper session (LONG 09:30-14:45 IST, SHORT 09:30-14:00 IST)..."
+        $liveArgs = $baseArgs + @("--autonomous-long-only", "--allow-short-until-1400")
     }
     else {
         Write-SoakLog "Launching autonomous long-only forward paper session (--autonomous-long-only)..."
