@@ -76,6 +76,23 @@ def _grade(value: Optional[float], key: str, label: str) -> RiskDimension:
     return RiskDimension(level=lvl, note=f"{label}={value:g} (medium@{t['medium']}, high@{t['high']})")
 
 
+def _first_num(mapping: dict[str, Any], *keys: str) -> Optional[float]:
+    for k in keys:
+        val = _num(mapping.get(k))
+        if val is not None:
+            return val
+    return None
+
+
+def _resolve_news_events(data: dict[str, Any]) -> Any:
+    if "news_events" in data:
+        return data.get("news_events")
+    news = data.get("news")
+    if isinstance(news, dict) and "events" in news:
+        return news.get("events")
+    return None
+
+
 def _event_risk(events: Any) -> RiskDimension:
     if not isinstance(events, list):
         return RiskDimension(level="UNKNOWN", note="news_events missing")
@@ -84,11 +101,12 @@ def _event_risk(events: Any) -> RiskDimension:
     for e in events:
         if not isinstance(e, dict):
             continue
-        impact = str(e.get("impact", "")).upper()
+        impact = str(e.get("impact") or e.get("impact_magnitude") or "").upper()
         neg = str(e.get("sentiment", "")).upper() == "NEGATIVE"
         d = _num(e.get("days_to_event"))
         imminent = bool(e.get("imminent")) or (d is not None and d <= win)
-        regulatory = str(e.get("category", "")).upper() in ("REGULATORY", "LITIGATION")
+        cat_upper = str(e.get("category", "")).upper()
+        regulatory = cat_upper in ("REGULATORY", "REGULATORY_GOVERNMENT", "LITIGATION")
         if impact == "HIGH" and neg and (imminent or regulatory):
             return RiskDimension(level="HIGH", note=f"imminent/regulatory negative high-impact "
                                                     f"event: {e.get('category', '?')}")
@@ -100,23 +118,32 @@ def _event_risk(events: Any) -> RiskDimension:
 def assess_dimensions(data: dict[str, Any], quant: dict[str, Any]) -> dict[str, RiskDimension]:
     pr = data.get("price_risk")
     pr = pr if isinstance(pr, dict) else {}
+    q = quant if isinstance(quant, dict) else {}
     reg = data.get("market_regime")
     reg = reg if isinstance(reg, dict) else {}
     th = RISK_THRESHOLDS["regime"]
-    stressed = (str(reg.get("label", "")).upper() in th["stress_labels"]
-                or (_num(reg.get("vix")) or 0.0) >= th["vix_stress"])
-    dd = _num(pr.get("max_drawdown_pct"))
-    up, down = _num(pr.get("expected_upside_pct")), _num(pr.get("expected_downside_pct"))
+    reg_label = str(reg.get("label") or reg.get("regime") or "").upper().replace(" ", "_")
+    reg_vix = _first_num(reg, "vix", "india_vix_close")
+    stressed = (reg_label in th["stress_labels"]
+                or (reg_vix or 0.0) >= th["vix_stress"])
+    vol = _first_num(pr, "volatility_ann_pct", "volatility_20d_pct")
+    turnover = _first_num(pr, "avg_daily_turnover_cr", "avg_daily_value_cr")
+    dd = _first_num(pr, "max_drawdown_pct", "max_drawdown_1y_pct")
+    up = _first_num(pr, "expected_upside_pct")
+    if up is None:
+        up = _first_num(q, "expected_upside_mfe_pct", "expected_upside_pct")
+    down = _first_num(pr, "expected_downside_pct")
+    if down is None:
+        raw_down = _first_num(q, "downside_risk_mae_pct", "expected_downside_pct")
+        down = abs(raw_down) if raw_down is not None else None
     rr = up / down if up is not None and down not in (None, 0) else None
     dims = {
-        "downside_risk": _grade(_num(pr.get("var_95_1d_pct")), "downside", "var_95_1d_pct"),
-        "volatility_risk": _grade(_num(pr.get("volatility_ann_pct")), "volatility",
-                                  "volatility_ann_pct"),
-        "liquidity_risk": _grade(_num(pr.get("avg_daily_turnover_cr")), "liquidity",
-                                 "avg_daily_turnover_cr"),
-        "concentration_risk": _grade(_num(pr.get("position_weight_pct")), "concentration",
+        "downside_risk": _grade(_first_num(pr, "var_95_1d_pct"), "downside", "var_95_1d_pct"),
+        "volatility_risk": _grade(vol, "volatility", "volatility_ann_pct"),
+        "liquidity_risk": _grade(turnover, "liquidity", "avg_daily_turnover_cr"),
+        "concentration_risk": _grade(_first_num(pr, "position_weight_pct"), "concentration",
                                      "position_weight_pct"),
-        "event_risk": _event_risk(data.get("news_events")),
+        "event_risk": _event_risk(_resolve_news_events(data)),
         "drawdown_risk": _grade(abs(dd) if dd is not None else None, "drawdown",
                                 "max_drawdown_pct"),
         "risk_reward": _grade(rr, "risk_reward", "reward/risk"),
@@ -189,7 +216,7 @@ class RiskManagerAgent(RiskAgent):
         facts = {"symbol": pkg.symbol, "as_of": pkg.as_of,
                  "price_risk": pkg.data.get("price_risk"),
                  "market_regime": pkg.data.get("market_regime"),
-                 "news_events": pkg.data.get("news_events"),
+                 "news_events": _resolve_news_events(pkg.data),
                  "quantitative_stance": quant_stance(quant),
                  "dimensions": {k: d.model_dump() for k, d in dims.items()},
                  "deterministic_verdict": verdict, "deterministic_reasons": reasons,
