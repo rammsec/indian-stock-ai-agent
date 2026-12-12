@@ -59,10 +59,11 @@ class CandleLedgerBridge:
         horizon: Optional[HorizonName] = None,
         market_regime: Optional[str] = None,
         nifty_direction: Optional[DirectionAssessment] = None,
+        record_observation: bool = False,
     ):
         """Return a callback suitable for ``CandleTimingAgent(on_independent_report=...)``.
 
-        Records the pure ``CandleIntelligenceReport`` to the ledger BEFORE
+        Records the pure independent ``AgentPredictionRecord`` to the ledger BEFORE
         ``CandleTimingAgent`` compares it against ``DirectionalHypothesis``.
         """
         h = horizon or self.default_horizon
@@ -75,7 +76,8 @@ class CandleLedgerBridge:
                 nifty_direction=nifty_direction,
             )
             self.ledger.record_prediction(pred)
-            self.ledger.record_candle_observation(obs)
+            if record_observation:
+                self.ledger.record_candle_observation(obs)
 
         return _hook
 
