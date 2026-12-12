@@ -1,0 +1,85 @@
+{
+  "schema_version": "bharatalpha_historical_dq_fixture_v1",
+  "description": "Committed deterministic 5-minute NSE data-quality fixture replacing uncontrolled live yfinance rolling-60d downloads in Phase 8 regression tests.",
+  "provenance": {
+    "source_mode": "SYNTHETIC_TEST",
+    "source_name": "CommittedFixture:historical_lab_5m_dq_fixture_v1",
+    "created_for": "PR #43 Historical Lab Root-Cause Investigation (test_phase8_data_quality_analytics_and_slippage_sensitivity)",
+    "exchange": "NSE",
+    "timezone": "Asia/Kolkata",
+    "expected_session_bars": 75,
+    "expected_open_ist": "09:15",
+    "expected_close_ist": "15:25",
+    "min_bars_for_research": 70
+  },
+  "universe": ["RELIANCE", "TCS", "BIRLACABLE", "ITC", "TATAELXSI"],
+  "sessions": [
+    {
+      "trading_date": "2026-11-16",
+      "expected_date_status": "FULLY_READY",
+      "expected_research_eligible": true,
+      "stocks": {
+        "RELIANCE": {"mode": "complete_75", "expected_status": "Ready", "expected_bars": 75},
+        "TCS": {"mode": "complete_75", "expected_status": "Ready", "expected_bars": 75},
+        "BIRLACABLE": {"mode": "complete_75", "expected_status": "Ready", "expected_bars": 75},
+        "ITC": {"mode": "complete_75", "expected_status": "Ready", "expected_bars": 75},
+        "TATAELXSI": {"mode": "complete_75", "expected_status": "Ready", "expected_bars": 75}
+      }
+    },
+    {
+      "trading_date": "2026-11-17",
+      "expected_date_status": "FULLY_READY",
+      "expected_research_eligible": true,
+      "stocks": {
+        "RELIANCE": {"mode": "complete_75", "expected_status": "Ready", "expected_bars": 75},
+        "TCS": {"mode": "complete_75", "expected_status": "Ready", "expected_bars": 75},
+        "BIRLACABLE": {"mode": "complete_75", "expected_status": "Ready", "expected_bars": 75},
+        "ITC": {"mode": "complete_75", "expected_status": "Ready", "expected_bars": 75},
+        "TATAELXSI": {"mode": "complete_75", "expected_status": "Ready", "expected_bars": 75}
+      }
+    },
+    {
+      "trading_date": "2026-11-18",
+      "expected_date_status": "PARTIAL",
+      "expected_research_eligible": true,
+      "stocks": {
+        "RELIANCE": {"mode": "drop_closing_1", "expected_status": "Incomplete", "expected_bars": 74},
+        "TCS": {"mode": "drop_closing_1", "expected_status": "Incomplete", "expected_bars": 74},
+        "BIRLACABLE": {"mode": "complete_75", "expected_status": "Ready", "expected_bars": 75},
+        "ITC": {"mode": "drop_closing_1", "expected_status": "Incomplete", "expected_bars": 74},
+        "TATAELXSI": {"mode": "drop_closing_1", "expected_status": "Incomplete", "expected_bars": 74}
+      }
+    },
+    {
+      "trading_date": "2026-11-19",
+      "expected_date_status": "PARTIAL",
+      "expected_research_eligible": true,
+      "stocks": {
+        "RELIANCE": {"mode": "drop_closing_2", "expected_status": "Incomplete", "expected_bars": 73},
+        "TCS": {"mode": "drop_closing_2", "expected_status": "Incomplete", "expected_bars": 73},
+        "BIRLACABLE": {"mode": "complete_75", "expected_status": "Ready", "expected_bars": 75},
+        "ITC": {"mode": "drop_closing_2", "expected_status": "Incomplete", "expected_bars": 73},
+        "TATAELXSI": {"mode": "drop_closing_2", "expected_status": "Incomplete", "expected_bars": 73}
+      }
+    },
+    {
+      "trading_date": "2026-11-20",
+      "expected_date_status": "PARTIAL",
+      "expected_research_eligible": false,
+      "stocks": {
+        "RELIANCE": {"mode": "drop_interior_10", "expected_status": "Incomplete", "expected_bars": 65},
+        "TCS": {"mode": "duplicate_plus_missing_close", "expected_status": "Incomplete", "expected_bars": 74},
+        "BIRLACABLE": {"mode": "complete_75", "expected_status": "Ready", "expected_bars": 75},
+        "ITC": {"mode": "complete_75", "expected_status": "Ready", "expected_bars": 75},
+        "TATAELXSI": {"mode": "complete_75", "expected_status": "Ready", "expected_bars": 75}
+      }
+    }
+  ],
+  "expected_summary": {
+    "total_available_days": 5,
+    "fully_ready_sessions": 2,
+    "partial_sessions": 3,
+    "unavailable_sessions": 0,
+    "research_eligible_sessions": 4
+  }
+}

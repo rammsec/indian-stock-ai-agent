@@ -767,6 +767,231 @@ def _check_workflow_integrity(config: SentinelConfig) -> tuple[CheckStatus, list
     return status, findings, f"Scanned {scanned} GitHub Actions workflow(s) ({len(findings)} findings)", {"workflows_scanned": scanned}
 
 
+# ---------------------------------------------------------------------------
+# 13. data_quality_analytics_check (Step 6 — Deterministic Fixture & Calculation Regression)
+# ---------------------------------------------------------------------------
+
+
+def _check_data_quality_analytics(config: SentinelConfig) -> tuple[CheckStatus, list[Finding], str, dict[str, Any]]:
+    """Run deterministic data-quality calculation regression against committed 5m fixture.
+
+    - Fails closed (`CheckStatus.BLOCKED`) if required committed fixture is missing or unreadable.
+    - Reports exact failing session date and stock symbol on calculation regression (`CheckStatus.FAIL`).
+    - Distinguishes missing fixture/evidence (`BLOCKED`) from calculation regression (`FAIL`).
+    """
+    import json
+    from datetime import date as _date, datetime as _dt
+    from trader.config import IST_TZ
+    from trader.data.loader import generate_synthetic_5m_session
+    from trader.data.schema import Candle5M, DataProvenance, DataSourceMode
+    from trader.intelligence.parsing import compute_candle_series_hash
+    from trader.lab.data_service import (
+        EXPECTED_SESSION_BARS,
+        compute_data_quality_analytics,
+        get_available_historical_dates,
+    )
+
+    fixture_rel = "tests/fixtures/historical_lab_5m_dq_fixture.json"
+    fixture_path = config.repo_root / fixture_rel
+    if not fixture_path.exists():
+        return (
+            CheckStatus.BLOCKED,
+            [
+                Finding(
+                    rule_id="SENT-DQ-MISSING-FIXTURE",
+                    rule_name="data_quality_fixture_missing",
+                    severity=Severity.MEDIUM,
+                    file_path=fixture_rel,
+                    line_number=None,
+                    description=f"Mandatory deterministic data-quality fixture `{fixture_rel}` is missing.",
+                    evidence=f"Missing file: {fixture_rel}",
+                    remediation="Restore committed fixture tests/fixtures/historical_lab_5m_dq_fixture.json.",
+                    test_reference="tests/intraday/test_data_quality_regression.py::test_dq_01_committed_fixture_exact_counts_and_per_symbol_statuses",
+                    is_known_historical=True,
+                )
+            ],
+            f"BLOCKED: missing required fixture {fixture_rel}",
+            {"fixture_present": False},
+        )
+
+    try:
+        spec = json.loads(fixture_path.read_text(encoding="utf-8"))
+        if spec.get("schema_version") != "bharatalpha_historical_dq_fixture_v1":
+            raise ValueError(f"Unsupported fixture schema_version={spec.get('schema_version')!r}")
+    except Exception as exc:
+        return (
+            CheckStatus.BLOCKED,
+            [
+                Finding(
+                    rule_id="SENT-DQ-CORRUPT-FIXTURE",
+                    rule_name="data_quality_fixture_corrupt",
+                    severity=Severity.MEDIUM,
+                    file_path=fixture_rel,
+                    line_number=None,
+                    description=f"Committed data-quality fixture `{fixture_rel}` could not be parsed ({type(exc).__name__}).",
+                    evidence=type(exc).__name__,
+                    remediation="Repair committed fixture without weakening expected counts.",
+                    test_reference="tests/intraday/test_data_quality_regression.py",
+                    is_known_historical=True,
+                )
+            ],
+            f"BLOCKED: unreadable/corrupt fixture ({type(exc).__name__})",
+            {"fixture_present": True, "fixture_valid": False},
+        )
+
+    candles_by_symbol: dict[str, list[Candle5M]] = {sym: [] for sym in spec["universe"]}
+    for sess in spec["sessions"]:
+        sess_date = _date.fromisoformat(sess["trading_date"])
+        for sym, scfg in sess["stocks"].items():
+            full = generate_synthetic_5m_session(sym, session_date=sess_date, num_bars=EXPECTED_SESSION_BARS)
+            mode = scfg["mode"]
+            if mode == "complete_75":
+                bars = list(full)
+            elif mode == "drop_closing_1":
+                bars = list(full[:-1])
+            elif mode == "drop_closing_2":
+                bars = list(full[:-2])
+            elif mode == "drop_interior_10":
+                bars = list(full[:20]) + list(full[30:])
+            elif mode == "duplicate_plus_missing_close":
+                bars = list(full[:-1]) + [full[5]]
+            else:
+                return (
+                    CheckStatus.BLOCKED,
+                    [],
+                    f"BLOCKED: unknown fixture mode {mode!r} for {sess['trading_date']}/{sym}",
+                    {"fixture_present": True, "fixture_valid": False},
+                )
+            candles_by_symbol[sym].extend(bars)
+
+    ingested_at = _dt(2026, 11, 21, 9, 25, 0, tzinfo=IST_TZ)
+
+    def _loader(sym: str) -> tuple[list[Candle5M], DataProvenance]:
+        bars = candles_by_symbol[sym]
+        return (
+            bars,
+            DataProvenance(
+                source_mode=DataSourceMode.SYNTHETIC_TEST,
+                source_name=f"{spec['provenance']['source_name']}:{sym}",
+                ingested_at=ingested_at,
+                symbol=sym,
+                exchange="NSE",
+                bars_count=len(bars),
+                start_timestamp=bars[0].timestamp,
+                end_timestamp=bars[-1].timestamp,
+                sha256_hash=compute_candle_series_hash(bars),
+            ),
+        )
+
+    universe = tuple(spec["universe"])
+    min_bars = int(spec["provenance"]["min_bars_for_research"])
+    avail = get_available_historical_dates(symbols=universe, max_dates=90, candle_loader=_loader)
+    dq = compute_data_quality_analytics(symbols=universe, min_bars_for_research=min_bars, candle_loader=_loader)
+
+    findings: list[Finding] = []
+    exp_summary = spec["expected_summary"]
+    for key in (
+        "total_available_days",
+        "fully_ready_sessions",
+        "partial_sessions",
+        "unavailable_sessions",
+        "research_eligible_sessions",
+    ):
+        if dq.get(key) != exp_summary[key]:
+            findings.append(
+                Finding(
+                    rule_id="SENT-022",
+                    rule_name="data_quality_summary_regression",
+                    severity=Severity.HIGH,
+                    file_path="trader/lab/data_service.py",
+                    line_number=None,
+                    description=f"compute_data_quality_analytics()[{key!r}] expected {exp_summary[key]}, got {dq.get(key)}.",
+                    evidence=f"{key}: expected={exp_summary[key]}, actual={dq.get(key)}",
+                    remediation="Investigate _classify_stock_quality() and compute_data_quality_analytics() calculation.",
+                    test_reference="tests/intraday/test_data_quality_regression.py::test_dq_01_committed_fixture_exact_counts_and_per_symbol_statuses",
+                    is_known_historical=True,
+                )
+            )
+
+    avail_by_date = {d.date: d for d in avail}
+    for sess in spec["sessions"]:
+        td = sess["trading_date"]
+        d_obj = avail_by_date.get(td)
+        if d_obj is None:
+            findings.append(
+                Finding(
+                    rule_id="SENT-022",
+                    rule_name="data_quality_missing_session",
+                    severity=Severity.HIGH,
+                    file_path="trader/lab/data_service.py",
+                    line_number=None,
+                    description=f"Expected session {td} missing from get_available_historical_dates() output.",
+                    evidence=f"session={td} missing",
+                    remediation="Inspect session grouping and calendar handling in trader/lab/data_service.py.",
+                    test_reference="tests/intraday/test_data_quality_regression.py::test_dq_01_committed_fixture_exact_counts_and_per_symbol_statuses",
+                    is_known_historical=True,
+                )
+            )
+            continue
+        if d_obj.date_status != sess["expected_date_status"]:
+            findings.append(
+                Finding(
+                    rule_id="SENT-022",
+                    rule_name="data_quality_session_status_mismatch",
+                    severity=Severity.HIGH,
+                    file_path="trader/lab/data_service.py",
+                    line_number=None,
+                    description=f"Session {td}: expected date_status={sess['expected_date_status']}, got {d_obj.date_status}.",
+                    evidence=f"session={td}, expected={sess['expected_date_status']}, actual={d_obj.date_status}",
+                    remediation="Verify per-stock completeness classification in trader/lab/data_service.py.",
+                    test_reference="tests/intraday/test_data_quality_regression.py::test_dq_01_committed_fixture_exact_counts_and_per_symbol_statuses",
+                    is_known_historical=True,
+                )
+            )
+        stocks_by_sym = {s.symbol: s for s in d_obj.stocks}
+        for sym, scfg in sess["stocks"].items():
+            sq = stocks_by_sym.get(sym)
+            if sq is None or sq.status != scfg["expected_status"] or sq.candles_count != scfg["expected_bars"]:
+                actual_desc = (
+                    f"status={sq.status},bars={sq.candles_count}" if sq is not None else "missing"
+                )
+                rule_id = "SENT-023" if scfg["mode"] == "duplicate_plus_missing_close" else "SENT-022"
+                findings.append(
+                    Finding(
+                        rule_id=rule_id,
+                        rule_name="data_quality_symbol_classification_regression",
+                        severity=Severity.HIGH,
+                        file_path="trader/lab/data_service.py",
+                        line_number=None,
+                        description=(
+                            f"Session {td} symbol {sym}: expected status={scfg['expected_status']} "
+                            f"bars={scfg['expected_bars']}, got {actual_desc}."
+                        ),
+                        evidence=f"session={td}, symbol={sym}, {actual_desc}",
+                        remediation="Fix _classify_stock_quality() unique-bar, duplicate, and boundary checks.",
+                        test_reference="tests/intraday/test_data_quality_regression.py::test_dq_05_duplicate_bar_masking_missing_closing_bar_never_marked_ready",
+                        is_known_historical=True,
+                    )
+                )
+
+    status = CheckStatus.FAIL if findings else CheckStatus.PASS
+    return (
+        status,
+        findings,
+        (
+            f"Verified deterministic data-quality calculation on {len(spec['sessions'])} fixture sessions "
+            f"(fully_ready={dq['fully_ready_sessions']}, partial={dq['partial_sessions']}, findings={len(findings)})"
+        ),
+        {
+            "fixture_present": True,
+            "fixture_valid": True,
+            "fully_ready_sessions": dq["fully_ready_sessions"],
+            "partial_sessions": dq["partial_sessions"],
+            "research_eligible_sessions": dq["research_eligible_sessions"],
+        },
+    )
+
+
 ALL_MANDATORY_CHECKS: tuple[
     tuple[str, str, Callable[[SentinelConfig], tuple[CheckStatus, list[Finding], str, dict[str, Any]]]],
     ...,
@@ -783,6 +1008,7 @@ ALL_MANDATORY_CHECKS: tuple[
     ("SENT-CHK-10", "recovery_integrity_check", _check_recovery_integrity),
     ("SENT-CHK-11", "regression_test_coverage_check", _check_regression_test_coverage),
     ("SENT-CHK-12", "workflow_integrity_check", _check_workflow_integrity),
+    ("SENT-CHK-13", "data_quality_analytics_check", _check_data_quality_analytics),
 )
 
 

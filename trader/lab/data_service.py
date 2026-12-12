@@ -3,18 +3,20 @@
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from datetime import date, datetime
-from typing import Any, Literal
+from datetime import date, datetime, time
+from typing import Any, Callable, Literal
 
 import pandas as pd
 
-from ..config import IST_TZ, LAB_DEFAULT_UNIVERSE, is_nse_trading_day
+from ..config import IST_TZ, LAB_DEFAULT_UNIVERSE, MARKET_CLOSE_TIME, MARKET_OPEN_TIME, is_nse_trading_day
 from ..data.loader import CACHE_DIR, DataUnavailableError, load_historical_5m_candles
 from ..data.schema import Candle5M, DataProvenance, DataSourceMode
 from ..intelligence.parsing import compute_candle_series_hash
 from ..data.validator import detect_missing_candles
 
 EXPECTED_SESSION_BARS = 75  # 09:15 to 15:25 IST inclusive (75 x 5m intervals)
+EXPECTED_OPENING_BAR_TIME_IST = time(9, 15)
+EXPECTED_CLOSING_BAR_TIME_IST = time(15, 25)
 
 
 @dataclass(frozen=True)
@@ -61,7 +63,7 @@ def _classify_stock_quality(
     provider: str,
     retrieved_at_ist: str,
 ) -> StockSessionQuality:
-    """Strictly classify stock completeness: Ready ONLY if 75/75 bars and 0 missing intervals."""
+    """Strictly classify stock completeness: Ready ONLY if 75/75 unique bars (09:15..15:25 IST), 0 gaps, 0 duplicates."""
     if not is_nse_trading_day(target_date):
         return StockSessionQuality(
             symbol=symbol,
@@ -99,14 +101,66 @@ def _classify_stock_quality(
             sha256_hash="UNAVAILABLE",
         )
 
-    missing = detect_missing_candles(session_candles, expected_interval_minutes=5)
-    if n_bars >= EXPECTED_SESSION_BARS and len(missing) == 0:
+    # Validate timestamps in IST: detect duplicates, wrong-date/outside-hours bars, and missing boundaries
+    seen_ts: set[datetime] = set()
+    duplicate_ts: list[str] = []
+    out_of_session_ts: list[str] = []
+    unique_valid_candles: list[Candle5M] = []
+
+    for c in sorted(session_candles, key=lambda x: x.timestamp.astimezone(IST_TZ)):
+        ts_ist = c.timestamp.astimezone(IST_TZ)
+        if ts_ist.date() != target_date or not (MARKET_OPEN_TIME <= ts_ist.time() < MARKET_CLOSE_TIME):
+            out_of_session_ts.append(ts_ist.isoformat())
+            continue
+        if ts_ist in seen_ts:
+            duplicate_ts.append(ts_ist.strftime("%H:%M"))
+            continue
+        seen_ts.add(ts_ist)
+        unique_valid_candles.append(c)
+
+    missing = list(detect_missing_candles(unique_valid_candles, expected_interval_minutes=5))
+    if unique_valid_candles:
+        first_time = unique_valid_candles[0].timestamp.astimezone(IST_TZ).time()
+        last_time = unique_valid_candles[-1].timestamp.astimezone(IST_TZ).time()
+        if first_time > EXPECTED_OPENING_BAR_TIME_IST:
+            missing.insert(
+                0,
+                f"Opening bar(s) missing on {target_date}: first bar is {first_time.strftime('%H:%M')} (expected 09:15)",
+            )
+        if last_time < EXPECTED_CLOSING_BAR_TIME_IST:
+            missing.append(
+                f"Closing bar(s) missing on {target_date}: last bar is {last_time.strftime('%H:%M')} (expected 15:25)",
+            )
+    else:
+        first_time = None
+        last_time = None
+
+    unique_count = len(unique_valid_candles)
+    has_exact_boundaries = (
+        first_time == EXPECTED_OPENING_BAR_TIME_IST
+        and last_time == EXPECTED_CLOSING_BAR_TIME_IST
+    )
+
+    if (
+        unique_count == EXPECTED_SESSION_BARS
+        and len(missing) == 0
+        and len(duplicate_ts) == 0
+        and len(out_of_session_ts) == 0
+        and has_exact_boundaries
+    ):
         status: Literal["Ready", "Incomplete", "Unavailable"] = "Ready"
-        reason = f"Complete {n_bars}/{EXPECTED_SESSION_BARS} 5-minute session bars"
+        reason = f"Complete {unique_count}/{EXPECTED_SESSION_BARS} 5-minute session bars"
     else:
         status = "Incomplete"
-        gap_note = f"; gaps: {', '.join(missing[:3])}" if missing else ""
-        reason = f"Incomplete session ({n_bars}/{EXPECTED_SESSION_BARS} bars, {len(missing)} gap(s){gap_note})"
+        detail_parts: list[str] = []
+        if duplicate_ts:
+            detail_parts.append(f"{len(duplicate_ts)} duplicate bar(s)")
+        if out_of_session_ts:
+            detail_parts.append(f"{len(out_of_session_ts)} outside-session bar(s)")
+        if missing:
+            detail_parts.append(f"{len(missing)} gap(s): {', '.join(missing[:3])}")
+        extra = f"; {'; '.join(detail_parts)}" if detail_parts else ""
+        reason = f"Incomplete session ({unique_count}/{EXPECTED_SESSION_BARS} unique bars{extra})"
 
     return StockSessionQuality(
         symbol=symbol,
@@ -115,14 +169,14 @@ def _classify_stock_quality(
         source_mode=source_mode,
         provider=provider,
         retrieved_at_ist=retrieved_at_ist,
-        candles_count=n_bars,
+        candles_count=unique_count,
         expected_candles=EXPECTED_SESSION_BARS,
         warmup_candles_count=warmup_count,
         missing_intervals_count=len(missing),
         missing_intervals_detail=missing,
         status=status,
         quality_reason=reason,
-        sha256_hash=compute_candle_series_hash(session_candles),
+        sha256_hash=compute_candle_series_hash(unique_valid_candles) if unique_valid_candles else "INVALID_BARS",
     )
 
 
@@ -286,6 +340,8 @@ def generate_pre_backtest_quality_report(
 def get_available_historical_dates(
     symbols: tuple[str, ...] | list[str] = LAB_DEFAULT_UNIVERSE,
     max_dates: int = 60,
+    *,
+    candle_loader: Callable[[str], tuple[list[Candle5M], DataProvenance]] | None = None,
 ) -> list[HistoricalDateAvailability]:
     """Discover all historical dates in real 5m data with strict READY vs INCOMPLETE vs PARTIAL classification."""
     date_sets: dict[date, int] = {}
@@ -294,13 +350,16 @@ def get_available_historical_dates(
 
     for sym in symbols:
         try:
-            candles, prov = load_historical_5m_candles(
-                symbol=sym,
-                exchange="NSE",
-                days=60,
-                mode=DataSourceMode.HISTORICAL_REAL,
-                use_cache=True,
-            )
+            if candle_loader is not None:
+                candles, prov = candle_loader(sym)
+            else:
+                candles, prov = load_historical_5m_candles(
+                    symbol=sym,
+                    exchange="NSE",
+                    days=60,
+                    mode=DataSourceMode.HISTORICAL_REAL,
+                    use_cache=True,
+                )
             symbol_provs[sym] = prov
         except DataUnavailableError:
             candles = []
@@ -338,7 +397,7 @@ def get_available_historical_dates(
                 session_candles=bars,
                 warmup_count=0,
                 avail_label=avail,
-                source_mode=DataSourceMode.HISTORICAL_REAL.value,
+                source_mode=prov.source_mode.value if prov else DataSourceMode.HISTORICAL_REAL.value,
                 provider=prov_name,
                 retrieved_at_ist=ret_at,
             )
@@ -388,9 +447,15 @@ def filter_research_eligible_dates(
 def compute_data_quality_analytics(
     symbols: tuple[str, ...] | list[str] = LAB_DEFAULT_UNIVERSE,
     min_bars_for_research: int = 70,
+    *,
+    candle_loader: Callable[[str], tuple[list[Candle5M], DataProvenance]] | None = None,
 ) -> dict[str, Any]:
     """Compute comprehensive Phase 8 data-quality analytics across the 5-stock universe."""
-    avail_dates = get_available_historical_dates(symbols=symbols, max_dates=90)
+    avail_dates = get_available_historical_dates(
+        symbols=symbols,
+        max_dates=90,
+        candle_loader=candle_loader,
+    )
     eligible = filter_research_eligible_dates(avail_dates, min_bars_per_stock=min_bars_for_research)
 
     coverage_by_stock: dict[str, dict[str, Any]] = {}
@@ -399,7 +464,12 @@ def compute_data_quality_analytics(
 
     for sym in symbols:
         try:
-            candles, prov = load_historical_5m_candles(sym, "NSE", days=60, mode=DataSourceMode.HISTORICAL_REAL, use_cache=True)
+            if candle_loader is not None:
+                candles, prov = candle_loader(sym)
+            else:
+                candles, prov = load_historical_5m_candles(
+                    sym, "NSE", days=60, mode=DataSourceMode.HISTORICAL_REAL, use_cache=True
+                )
             prov_name = prov.source_name
         except DataUnavailableError:
             candles = []

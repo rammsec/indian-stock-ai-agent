@@ -218,4 +218,22 @@ HISTORICAL_REGRESSION_CATALOGUE: Final[tuple[HistoricalRegressionRule, ...]] = (
         test_file="tests/intraday/test_audit_security_and_hardening.py",
         test_name="test_p2_redirects_never_followed_and_auth_never_forwarded",
     ),
+    HistoricalRegressionRule(
+        rule_id="SENT-022",
+        title="Phase 8 data-quality analytics must be deterministically validated against committed 5m fixture",
+        severity=Severity.HIGH,
+        failure_condition="Historical lab data-quality test depends on live rolling yfinance download or miscounts fully_ready_sessions",
+        expected_result="Exact match against committed fixture (2 FULLY_READY, 3 PARTIAL, 4 research-eligible)",
+        test_file="tests/intraday/test_data_quality_regression.py",
+        test_name="test_dq_01_committed_fixture_exact_counts_and_per_symbol_statuses",
+    ),
+    HistoricalRegressionRule(
+        rule_id="SENT-023",
+        title="Duplicate bars masking a missing closing bar must never classify a session as Ready",
+        severity=Severity.HIGH,
+        failure_condition="74 unique bars + 1 duplicate bar (raw len==75, missing 15:25) falsely classified as Ready",
+        expected_result="Classified Incomplete with duplicate & missing closing bar details",
+        test_file="tests/intraday/test_data_quality_regression.py",
+        test_name="test_dq_05_duplicate_bar_masking_missing_closing_bar_never_marked_ready",
+    ),
 )

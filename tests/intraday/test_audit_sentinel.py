@@ -88,6 +88,8 @@ def _clone_minimal_safety_repo(tmp_path: Path) -> Path:
         "tests/intraday/test_checkpoint_validation.py",
         "tests/intraday/test_eod_watchdog_failure_injection.py",
         "tests/intraday/test_audit_security_and_hardening.py",
+        "tests/intraday/test_data_quality_regression.py",
+        "tests/fixtures/historical_lab_5m_dq_fixture.json",
     ]
     for rel in files_to_copy:
         src = REPO_ROOT / rel
@@ -103,7 +105,7 @@ def test_01_all_checks_passing_on_real_repo(tmp_path: Path) -> None:
     report = run_sentinel(cfg, write_output=True)
     assert report.overall_status == CheckStatus.PASS
     assert report.exit_code == EXIT_PASS
-    assert len(report.check_results) == 12
+    assert len(report.check_results) == 13
     assert (tmp_path / "out" / "latest_report.json").exists()
     assert (tmp_path / "out" / "latest_report.md").exists()
 
@@ -264,7 +266,7 @@ def test_15_full_mode_checks_complete_intended_scope(tmp_path: Path) -> None:
     report = run_sentinel(cfg, write_output=True)
     assert report.mode == "full"
     assert report.overall_status == CheckStatus.PASS
-    assert len(report.check_results) == 12
+    assert len(report.check_results) == 13
 
 
 def test_16_local_mode_works_without_github_credentials(
@@ -371,3 +373,37 @@ def test_20_mutation_paper_mode_invariant_detected(tmp_path: Path) -> None:
     assert any(
         f.rule_id == "SENT-INV-001" and f.severity == Severity.CRITICAL for f in report.findings
     )
+
+
+def test_21_data_quality_check_blocks_missing_fixture_and_reports_failing_session_symbol(
+    tmp_path: Path,
+) -> None:
+    # 1. Missing committed fixture -> BLOCKED (exit code 2), clearly distinguished from FAIL (exit code 1)
+    repo_missing = _clone_minimal_safety_repo(tmp_path / "missing_case")
+    (repo_missing / "tests/fixtures/historical_lab_5m_dq_fixture.json").unlink()
+    rep_blocked = run_sentinel(
+        SentinelConfig(repo_root=repo_missing, mode=AuditMode.FULL, output_dir=tmp_path / "out_b"),
+        write_output=True,
+    )
+    dq_chk = next(c for c in rep_blocked.check_results if c.check_name == "data_quality_analytics_check")
+    assert dq_chk.status == CheckStatus.BLOCKED
+    assert rep_blocked.overall_status == CheckStatus.BLOCKED
+    assert rep_blocked.exit_code == EXIT_BLOCKED
+
+    # 2. Calculation mismatch (mutated expected status in isolated fixture) -> FAIL (exit code 1) with exact date & symbol
+    repo_fail = _clone_minimal_safety_repo(tmp_path / "fail_case")
+    fx_path = repo_fail / "tests/fixtures/historical_lab_5m_dq_fixture.json"
+    spec = json.loads(fx_path.read_text(encoding="utf-8"))
+    # Mutate expected_status for 2026-11-20 / TCS so Sentinel detects exact date+symbol discrepancy
+    spec["sessions"][-1]["stocks"]["TCS"]["expected_status"] = "Ready"
+    fx_path.write_text(json.dumps(spec, indent=2), encoding="utf-8")
+
+    rep_fail = run_sentinel(
+        SentinelConfig(repo_root=repo_fail, mode=AuditMode.FULL, output_dir=tmp_path / "out_f"),
+        write_output=True,
+    )
+    dq_fail = next(c for c in rep_fail.check_results if c.check_name == "data_quality_analytics_check")
+    assert dq_fail.status == CheckStatus.FAIL
+    assert rep_fail.overall_status == CheckStatus.FAIL
+    assert rep_fail.exit_code == EXIT_FAIL
+    assert any("2026-11-20" in f.evidence and "TCS" in f.evidence for f in dq_fail.findings)

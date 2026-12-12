@@ -78,8 +78,9 @@ python -m trader.audit_sentinel.runner --mode local
 8. `SENT-CHK-08` (`ast_security_check`) — Runs `scripts/audit_order_routing_security.py::scan_repository()` fail-closed.
 9. `SENT-CHK-09` (`persistence_atomicity_check`) — Verifies atomic `os.replace()` persistence for checkpoints and reconciliation audits.
 10. `SENT-CHK-10` (`recovery_integrity_check`) — Verifies fail-closed startup recovery and atomic archive/audit failure handling.
-11. `SENT-CHK-11` (`regression_test_coverage_check`) — Verifies every rule in `HISTORICAL_REGRESSION_CATALOGUE` (`SENT-001`..`SENT-021`) has its corresponding deterministic test and optionally executes pytest replay.
+11. `SENT-CHK-11` (`regression_test_coverage_check`) — Verifies every rule in `HISTORICAL_REGRESSION_CATALOGUE` (`SENT-001`..`SENT-023`) has its corresponding deterministic test and optionally executes pytest replay.
 12. `SENT-CHK-12` (`workflow_integrity_check`) — Scans `.github/workflows/*.yml` for live-trading env flags or unsafe `pull_request_target` secret exposure.
+13. `SENT-CHK-13` (`data_quality_analytics_check`) — Executes `compute_data_quality_analytics()` against committed fixture `tests/fixtures/historical_lab_5m_dq_fixture.json`, fails closed (`BLOCKED`, exit `2`) if the fixture is missing/corrupt, and reports exact failing session date and stock symbol (`FAIL`, exit `1`) on calculation regression.
 
 ---
 
