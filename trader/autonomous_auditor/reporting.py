@@ -62,8 +62,9 @@ def render_audit_markdown(bundle: AutonomousAuditBundle) -> str:
     else:
         for rc in bundle.root_causes:
             lines.append(
-                f"- **`{rc.finding_id}`** (`{rc.category.value}`, confidence=`{rc.confidence}`, "
-                f"reproduced=`{rc.reproduced}`): divergence at `{rc.first_divergence_point}` — {rc.actual_behavior}"
+                f"- **`{rc.finding_id}`** (`{rc.category.value}`, basis=`{rc.evidence_basis.value}`, "
+                f"confidence=`{rc.confidence.value}`, reproduced=`{rc.reproduced}`): "
+                f"divergence at `{rc.first_divergence_point}` — {rc.actual_behavior}"
             )
 
     lines.extend(["", f"## Remediation Log ({len(bundle.remediations)})", ""])

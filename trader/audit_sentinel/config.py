@@ -30,12 +30,28 @@ class SentinelConfig:
     run_pytest_regression: bool = False
     require_test_evidence: bool = False
     changed_files_override: tuple[str, ...] | None = None
+    allow_test_override: bool = False
 
     def validate(self) -> None:
+        import os
+
         if not isinstance(self.repo_root, Path) or not self.repo_root.exists() or not self.repo_root.is_dir():
             raise SentinelConfigError(f"Invalid repo_root: {self.repo_root!r}")
         if not isinstance(self.mode, AuditMode):
             raise SentinelConfigError(f"Unsupported audit mode: {self.mode!r}")
+        if self.changed_files_override is not None:
+            in_ci = (
+                os.environ.get("GITHUB_ACTIONS", "").strip().lower() == "true"
+                or os.environ.get("CI", "").strip().lower() == "true"
+            )
+            if in_ci and not self.allow_test_override:
+                raise SentinelConfigError(
+                    "changed_files_override is prohibited in CI/production PR mode; real git diff is mandatory."
+                )
+            if self.mode == AuditMode.PR and not self.allow_test_override and not self.changed_files_override:
+                raise SentinelConfigError(
+                    "Empty changed_files_override in PR mode requires explicit allow_test_override=True."
+                )
 
     @property
     def resolved_output_dir(self) -> Path:

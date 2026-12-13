@@ -172,11 +172,17 @@ def test_readiness_never_reports_pass_when_mandatory_checks_skipped_or_blocked()
     ver_ok = VerificationReport(
         verified_at_utc="2026-12-12T23:00:00+00:00",
         independent_verifier_ran=True,
+        audited_commit_sha="dbf4b9accea7987a67799ce7f79c7083894219bc",
+        git_diff_available=True,
+        safety_invariants_intact=True,
         sentinel_overall_status="PASS",
         sentinel_exit_code=0,
         sentinel_report_summary={"regression_replay": {"pytest_executed": True, "tests_passed": 40, "tests_skipped": 0}},
         pytest_runs=[PytestExecutionEvidence("core", ("t.py",), True, 0, passed=10)],
-        mutation_probes=[MutationProbeResult("M1", "desc", "fn", "mut", "exp", "act", True)],
+        mutation_probes=[
+            MutationProbeResult("MUT-001", "desc", "fn", "mut", "exp", "act", True),
+            MutationProbeResult("MUT-006", "path guard", "fn", "mut", "exp", "act", True),
+        ],
         normal_condition_probes={"normal": True},
         status=ReadinessVerdict.PASS,
     )
@@ -187,18 +193,20 @@ def test_readiness_never_reports_pass_when_mandatory_checks_skipped_or_blocked()
         github_cli_available=True,
         workflow_runs=log_ok.workflow_runs,
         local_log_sources=[
+            LocalLogSourceEvidence("local_forward_soak_logs", "soak", False, "BLOCKED_UNAVAILABLE"),
             LocalLogSourceEvidence("windows_task_scheduler_logs", "Yoga7i", False, "BLOCKED_UNAVAILABLE"),
             LocalLogSourceEvidence("market_hours_upstox_live_feed_logs", "Upstox", False, "BLOCKED_UNAVAILABLE"),
         ],
         status=ReadinessVerdict.PASS,
     )
     dec2 = assessor.assess(findings=[], remediations=[], log_report=log_with_local_blocked, verification=ver_ok)
+    assert len(dec2.domains) == 9
     assert dec2.engineering_readiness == ReadinessVerdict.PASS
     assert dec2.unattended_session_readiness == ReadinessVerdict.BLOCKED
     assert dec2.overall_verdict == ReadinessVerdict.BLOCKED
 
 
-def test_orchestrator_writes_complete_9_file_redacted_evidence_package(
+def test_orchestrator_writes_complete_11_file_redacted_evidence_package(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     secret_tok = "super_secret_token_for_evidence_test_999"
@@ -236,21 +244,26 @@ def test_orchestrator_writes_complete_9_file_redacted_evidence_package(
     bundle, written = orch.run(write_evidence=True)
 
     assert set(written.keys()) == set(REQUIRED_EVIDENCE_FILES)
+    assert len(written) == 11
     for fname, fpath in written.items():
         assert fpath.exists(), f"Missing evidence artifact {fname}"
         content = fpath.read_text(encoding="utf-8")
         assert secret_tok not in content
         if fname.endswith(".json"):
-            json.loads(content)
+            parsed = json.loads(content)
+            assert parsed.get("repository") == "rammsec/indian-stock-ai-agent"
+            assert "commit_sha" in parsed
+            assert "timestamp_utc" in parsed
 
-    # Because sentinel tests were not executed (run_sentinel_tests=False) and no pytest_runs ran,
-    # ReadinessAssessor must NOT claim automated_test_readiness == PASS!
     auto_test_domain = next(d for d in bundle.readiness.domains if d.domain == "automated_test_readiness")
     assert auto_test_domain.verdict == ReadinessVerdict.BLOCKED
     assert bundle.readiness.engineering_readiness == ReadinessVerdict.BLOCKED
 
 
-def test_cli_returns_nonzero_when_mandatory_test_evidence_disabled(tmp_path: Path) -> None:
+def test_cli_list_handlers_and_nonzero_on_missing_test_evidence(tmp_path: Path) -> None:
+    rc_list = auditor_cli_main(["--repo-root", str(REPO_ROOT), "--list-handlers"])
+    assert rc_list == 0
+
     rc = auditor_cli_main(
         [
             "--mode",

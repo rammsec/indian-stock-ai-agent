@@ -73,6 +73,7 @@ LEGITIMATE_SUBPROCESS_FILES = frozenset(
         "trader/audit_sentinel/runner.py",  # Audited: invokes read-only git rev-parse / git diff only
         "trader/autonomous_auditor/github_integration.py",  # Audited: strict allowlisted read-only git/gh inspection only
         "trader/autonomous_auditor/independent_verifier.py",  # Audited: invokes local pytest verification only
+        "trader/autonomous_auditor/remediation.py",  # Audited: isolated git worktree / diff / apply inside vetted scope only
     }
 )
 

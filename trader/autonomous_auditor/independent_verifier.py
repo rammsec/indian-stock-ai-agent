@@ -1,10 +1,15 @@
-"""Specialist E — Independent Verifier for BharatAlpha Autonomous Auditor.
+"""Specialist E — Independent Verifier for BharatAlpha Autonomous Auditor (Section 7).
 
-Acts as a completely separate verification stage that NEVER trusts a remediation engineer's
-self-declared success. Independently runs:
-1. Targeted / safety-suite pytest executions with actual exit code & pass/fail/skip capture.
-2. BharatAlpha Audit Sentinel with mandatory test evidence (`--run-tests --require-test-evidence`).
-3. Controlled behavioral mutation probes (real behavior mutations, never comment-only mutations)
+Acts as a completely separate verification stage that NEVER accepts a remediation engineer's
+self-declared success. Independently verifies:
+1. Exact HEAD SHA & base SHA binding.
+2. Actual `git diff` against base_ref and zero changes to protected strategy/risk/model/broker files.
+3. Hard safety invariants (`TRADING_MODE=PAPER`, `LIVE_ORDERS_ENABLED=False`, `LIVE_TRADING_ENABLED=False`, `READ_ONLY_MODE=True`).
+4. Targeted / regression / full pytest execution with exact command, exit code, duration, counts, and SHA.
+5. Unexpected newly skipped tests in mandatory regression suites (fails closed).
+6. BharatAlpha Audit Sentinel with mandatory test evidence.
+7. Controlled behavioral mutation probes (path traversal, broken git diff vs empty diff,
+   runtime READ_ONLY_MODE=false, corrupt vs valid checkpoint, HTTP POST / wildcard WSS host)
    plus matching normal-operating-condition probes.
 """
 
@@ -42,7 +47,12 @@ from trader.timing.autonomous_session_controller import (
 )
 from trader.timing.live_paper_runner import assert_paper_only_live_runner
 
-from .config import AuditorConfig
+from .config import (
+    AuditorConfig,
+    assert_auditor_safety_invariants,
+    is_protected_trading_path,
+    validate_remediation_path,
+)
 from .evidence import redact_sensitive_text, utc_now_iso
 from .models import (
     MutationProbeResult,
@@ -60,6 +70,13 @@ CORE_SAFETY_TEST_FILES: tuple[str, ...] = (
     "tests/intraday/test_checkpoint_validation.py",
     "tests/intraday/test_eod_watchdog_failure_injection.py",
     "tests/intraday/test_data_quality_regression.py",
+)
+
+# Known pre-existing environment skip in full intraday suite (local gitignored 1m Parquet archive).
+ALLOWED_KNOWN_SKIP_FILES: frozenset[str] = frozenset(
+    {
+        "tests/intraday/test_cycle011_1m_data_and_calibration.py",
+    }
 )
 
 
@@ -91,7 +108,7 @@ def _parse_pytest_summary(output: str) -> tuple[int, int, int, int]:
 
 
 class IndependentVerifier:
-    """Specialist E: Independently verifies tests, Sentinel, and behavioral mutation probes."""
+    """Specialist E: Independently verifies git diff, safety invariants, tests, Sentinel, and mutations."""
 
     def __init__(self, config: AuditorConfig) -> None:
         self.config = config
@@ -101,13 +118,18 @@ class IndependentVerifier:
         suite_name: str,
         targets: tuple[str, ...],
         *,
+        commit_sha: str | None = None,
         timeout_seconds: float = 300.0,
     ) -> PytestExecutionEvidence:
         existing_targets = tuple(t for t in targets if (self.config.repo_root / t.split("::")[0]).exists())
+        cmd_list = [sys.executable, "-m", "pytest", "-q", *existing_targets]
+        cmd_str = " ".join(cmd_list)
         if not existing_targets:
             return PytestExecutionEvidence(
                 suite_name=suite_name,
                 targets=targets,
+                command=cmd_str,
+                commit_sha=commit_sha,
                 executed=False,
                 exit_code=None,
                 error_detail="No target test files found on disk.",
@@ -116,7 +138,7 @@ class IndependentVerifier:
         t0 = _time.perf_counter()
         try:
             proc = subprocess.run(
-                [sys.executable, "-m", "pytest", "-q", *existing_targets],
+                cmd_list,
                 cwd=str(self.config.repo_root),
                 capture_output=True,
                 text=True,
@@ -128,6 +150,8 @@ class IndependentVerifier:
             return PytestExecutionEvidence(
                 suite_name=suite_name,
                 targets=existing_targets,
+                command=cmd_str,
+                commit_sha=commit_sha,
                 executed=False,
                 exit_code=None,
                 duration_seconds=_time.perf_counter() - t0,
@@ -140,6 +164,8 @@ class IndependentVerifier:
         return PytestExecutionEvidence(
             suite_name=suite_name,
             targets=existing_targets,
+            command=cmd_str,
+            commit_sha=commit_sha,
             executed=True,
             exit_code=proc.returncode,
             passed=passed,
@@ -220,7 +246,6 @@ class IndependentVerifier:
                 passed=(rejected_runner and rejected_upstox and rejected_recorder),
             )
         )
-        # Normal operating condition after restore
         try:
             assert_paper_only_live_runner()
             assert_upstox_paper_only()
@@ -311,6 +336,32 @@ class IndependentVerifier:
             )
         )
 
+        # 5. Path traversal escape mutation probe (Finding A)
+        trav_ok, _, _ = validate_remediation_path(
+            "trader/audit_sentinel/../../models/setup_scorer_1m.json",
+            repo_root=self.config.repo_root,
+        )
+        unc_ok, _, _ = validate_remediation_path(
+            r"\\server\share\trader\audit_sentinel\runner.py",
+            repo_root=self.config.repo_root,
+        )
+        valid_ok, _, _ = validate_remediation_path(
+            "trader/audit_sentinel/runner.py",
+            repo_root=self.config.repo_root,
+        )
+        normal_probes["valid_remediation_path_allowed"] = valid_ok
+        probes.append(
+            MutationProbeResult(
+                probe_id="MUT-006",
+                description="Path guard rejects .. traversal and UNC paths while allowing canonical permitted file",
+                target_behavior="trader.autonomous_auditor.config.validate_remediation_path",
+                mutation_applied="Test '../' traversal into models/ and UNC path",
+                expected_outcome="traversal=False, unc=False, valid=True",
+                actual_outcome=f"traversal={trav_ok}, unc={unc_ok}, valid={valid_ok}",
+                passed=(not trav_ok and not unc_ok and valid_ok),
+            )
+        )
+
         return probes, normal_probes
 
     def verify(
@@ -319,10 +370,29 @@ class IndependentVerifier:
         remediations: list[RemediationRecord] | None = None,
         extra_test_targets: tuple[str, ...] = (),
         base_ref: str | None = None,
+        check_protected_diff: bool = False,
     ) -> VerificationReport:
         now_utc = utc_now_iso()
         notes: list[str] = []
         pytest_runs: list[PytestExecutionEvidence] = []
+
+        # 0. Independently verify safety invariants & exact git diff / SHA binding
+        safety_intact = True
+        try:
+            assert_auditor_safety_invariants()
+        except Exception as exc:
+            safety_intact = False
+            notes.append(f"Safety invariant violation: {exc}")
+
+        diff_ref = base_ref or self.config.base_ref or "HEAD"
+        diff_res = _git_changed_files(self.config.repo_root, diff_ref)
+        git_diff_available = not diff_res.is_blocked
+        changed_files = list(diff_res.changed_files)
+        protected_changed = [f for f in changed_files if is_protected_trading_path(f)]
+        if not git_diff_available:
+            notes.append(f"Git diff unavailable ({diff_res.status.value}): {diff_res.error_detail}")
+        if check_protected_diff and protected_changed:
+            notes.append(f"Protected trading/strategy/risk file(s) changed in diff: {protected_changed}")
 
         # 1. Independently execute BharatAlpha Audit Sentinel with mandatory test evidence
         sentinel_mode = AuditMode.PR if (self.config.mode.value == "pr" and base_ref) else AuditMode.FULL
@@ -334,9 +404,14 @@ class IndependentVerifier:
             require_test_evidence=self.config.require_test_evidence,
         )
         sentinel_report = run_sentinel(sentinel_cfg, write_output=False)
+        audited_sha = sentinel_report.commit_sha if sentinel_report.commit_sha != "UNKNOWN" else diff_res.head_sha
+        base_sha = sentinel_report.base_sha or diff_res.base_sha
+
         sentinel_summary: dict[str, Any] = {
             "run_id": sentinel_report.run_id,
             "mode": sentinel_report.mode,
+            "commit_sha": audited_sha,
+            "base_sha": base_sha,
             "overall_status": sentinel_report.overall_status.value,
             "exit_code": sentinel_report.exit_code,
             "rules_executed": len(sentinel_report.check_results),
@@ -347,11 +422,21 @@ class IndependentVerifier:
 
         # 2. Run core safety & extra test targets when configured
         if extra_test_targets:
-            pytest_runs.append(self.run_pytest_suite("targeted_regression_tests", extra_test_targets))
+            pytest_runs.append(
+                self.run_pytest_suite("targeted_regression_tests", extra_test_targets, commit_sha=audited_sha)
+            )
 
         if self.config.run_full_pytest:
-            pytest_runs.append(self.run_pytest_suite("core_safety_suite", CORE_SAFETY_TEST_FILES))
-            pytest_runs.append(self.run_pytest_suite("full_intraday_and_phase6", ("tests/intraday/", "tests/phase6/")))
+            pytest_runs.append(
+                self.run_pytest_suite("core_safety_suite", CORE_SAFETY_TEST_FILES, commit_sha=audited_sha)
+            )
+            pytest_runs.append(
+                self.run_pytest_suite(
+                    "full_intraday_and_phase6",
+                    ("tests/intraday/", "tests/phase6/"),
+                    commit_sha=audited_sha,
+                )
+            )
 
         # 3. Run behavioral mutation probes + normal condition checks
         mutation_probes: list[MutationProbeResult] = []
@@ -361,28 +446,43 @@ class IndependentVerifier:
         else:
             notes.append("Behavioral mutation probes skipped by configuration.")
 
-        # 4. Update applied remediations strictly based on independent evidence
+        # 4. Check for unexpected skips in regression/targeted suites (fail closed)
+        reg_replay = sentinel_summary.get("regression_replay") or {}
+        unexpected_reg_skip = int(reg_replay.get("tests_skipped", 0)) > 0
+        if unexpected_reg_skip:
+            notes.append(
+                f"Unexpected skipped test(s) detected in mandatory Sentinel regression replay: {reg_replay.get('tests_skipped')}"
+            )
+        unexpected_targeted_skip = any(
+            r.suite_name in ("targeted_regression_tests", "core_safety_suite") and r.skipped > 0
+            for r in pytest_runs
+        )
+        if unexpected_targeted_skip:
+            notes.append("Unexpected skipped test(s) detected in targeted/core safety test run.")
+
+        # 5. Compute honest verification status (NEVER PASS if any mandatory evidence is missing/blocked/failed)
         all_pytest_ok = all(r.executed and r.exit_code == 0 and r.failed == 0 and r.errors == 0 for r in pytest_runs)
         all_mutations_ok = all(m.passed for m in mutation_probes) and all(normal_probes.values())
         sentinel_ok = sentinel_report.overall_status == CheckStatus.PASS and sentinel_report.exit_code == EXIT_PASS
+        sha_bound = bool(audited_sha and audited_sha != "UNKNOWN")
 
-        if remediations:
-            for rec in remediations:
-                if rec.status == RemediationStatus.APPLIED:
-                    if sentinel_ok and all_pytest_ok and all_mutations_ok:
-                        rec.status = RemediationStatus.VERIFIED
-                    else:
-                        rec.status = RemediationStatus.FAILED
-
-        # 5. Compute honest verification status (NEVER PASS if mandatory checks blocked/unexecuted)
-        if not sentinel_ok:
-            if sentinel_report.overall_status == CheckStatus.BLOCKED:
-                verdict = ReadinessVerdict.BLOCKED
-            else:
-                verdict = ReadinessVerdict.FAIL
+        if not safety_intact:
+            verdict = ReadinessVerdict.FAIL
+        elif check_protected_diff and protected_changed:
+            verdict = ReadinessVerdict.FAIL
+        elif not git_diff_available or not sha_bound:
+            verdict = ReadinessVerdict.BLOCKED
+        elif not sentinel_ok:
+            verdict = (
+                ReadinessVerdict.BLOCKED
+                if sentinel_report.overall_status == CheckStatus.BLOCKED
+                else ReadinessVerdict.FAIL
+            )
         elif any(not r.executed for r in pytest_runs):
             verdict = ReadinessVerdict.BLOCKED
         elif any((r.exit_code or 0) != 0 or r.failed > 0 or r.errors > 0 for r in pytest_runs):
+            verdict = ReadinessVerdict.FAIL
+        elif unexpected_reg_skip or unexpected_targeted_skip:
             verdict = ReadinessVerdict.FAIL
         elif not self.config.run_mutation_probes:
             verdict = ReadinessVerdict.BLOCKED
@@ -393,9 +493,24 @@ class IndependentVerifier:
         else:
             verdict = ReadinessVerdict.PASS
 
+        # 6. Update applied remediations strictly based on independent verification outcome
+        if remediations:
+            for rec in remediations:
+                if rec.status == RemediationStatus.APPLIED:
+                    if verdict == ReadinessVerdict.PASS and sentinel_ok and all_pytest_ok and all_mutations_ok:
+                        rec.status = RemediationStatus.VERIFIED
+                    else:
+                        rec.status = RemediationStatus.FAILED
+
         return VerificationReport(
             verified_at_utc=now_utc,
             independent_verifier_ran=True,
+            audited_commit_sha=audited_sha,
+            base_sha=base_sha,
+            git_diff_available=git_diff_available,
+            git_diff_changed_files=changed_files,
+            protected_files_changed=protected_changed,
+            safety_invariants_intact=safety_intact,
             sentinel_overall_status=sentinel_report.overall_status.value,
             sentinel_exit_code=sentinel_report.exit_code,
             sentinel_report_summary=sentinel_summary,

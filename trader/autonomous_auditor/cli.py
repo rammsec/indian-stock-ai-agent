@@ -1,23 +1,14 @@
 """CLI entrypoint for BharatAlpha Autonomous Audit, Root-Cause & Independent Verification Agent.
 
-Usage:
-    python3 -m trader.autonomous_auditor.cli --mode pr --base-ref origin/main --pr-number 43
-    python3 -m trader.autonomous_auditor.cli --mode full --base-ref origin/main --pr-number 43
-    python3 -m trader.autonomous_auditor.cli --mode logs --pr-number 43
-    python3 -m trader.autonomous_auditor.cli --mode remediate --max-remediation-cycles 3
-    python3 -m trader.autonomous_auditor.cli --mode verify
-    python3 -m trader.autonomous_auditor.cli --mode readiness
-
-Exit codes:
-    0: Engineering readiness PASS (note: unattended session readiness is reported separately).
-    1: FAIL (confirmed defect or verification failure).
-    2: BLOCKED (missing mandatory evidence or blocked prerequisite).
-    3: Configuration or safety invariant violation error.
+Default behavior is strictly AUDIT-ONLY. Automatic remediation is disabled unless explicitly
+requested via `--propose-remediation` (isolated dry-run) or `--execute-remediation` (isolated
+worktree patch application on non-main branches only).
 """
 
 from __future__ import annotations
 
 import argparse
+import json
 from pathlib import Path
 
 from .config import (
@@ -28,6 +19,7 @@ from .config import (
 )
 from .models import AuditorMode, ReadinessVerdict
 from .orchestrator import AutonomousAuditOrchestrator
+from .remediation import build_default_handler_registry
 
 
 def verdict_to_exit_code(verdict: ReadinessVerdict) -> int:
@@ -46,9 +38,9 @@ def main(argv: list[str] | None = None) -> int:
     )
     parser.add_argument(
         "--mode",
-        required=True,
+        default="full",
         choices=[m.value for m in AuditorMode],
-        help="Execution mode: pr, full, logs, remediate, verify, readiness",
+        help="Execution mode: pr, full, logs, remediate, verify, readiness (default: full audit-only)",
     )
     parser.add_argument(
         "--repo-root",
@@ -72,7 +64,7 @@ def main(argv: list[str] | None = None) -> int:
         "--output-dir",
         type=Path,
         default=None,
-        help="Root directory for permanent evidence packages (default: artifacts/autonomous_auditor)",
+        help="Root directory for permanent evidence packages (default: artifacts/autonomous_auditor_security)",
     )
     parser.add_argument(
         "--max-remediation-cycles",
@@ -81,9 +73,21 @@ def main(argv: list[str] | None = None) -> int:
         help="Maximum bounded remediation cycles per defect (1..3, default: 3)",
     )
     parser.add_argument(
-        "--apply-remediations",
+        "--propose-remediation",
         action="store_true",
-        help="Allow bounded scoped remediation handlers to apply changes (still blocked on main & protected paths)",
+        help="Run vetted remediation handlers in isolated worktree dry-run mode without modifying primary tree",
+    )
+    parser.add_argument(
+        "--execute-remediation",
+        "--apply-remediations",
+        dest="execute_remediation",
+        action="store_true",
+        help="Explicitly execute vetted remediation handlers in an isolated worktree and apply validated patch to feature branch",
+    )
+    parser.add_argument(
+        "--list-handlers",
+        action="store_true",
+        help="Enumerate all registered vetted remediation handlers with their permitted file manifests and exit",
     )
     parser.add_argument(
         "--run-full-pytest",
@@ -103,14 +107,25 @@ def main(argv: list[str] | None = None) -> int:
 
     try:
         args = parser.parse_args(argv)
+        repo_root = args.repo_root.resolve()
+        if args.list_handlers:
+            reg = build_default_handler_registry(repo_root)
+            handlers = reg.list_handlers()
+            if not handlers:
+                print("REMEDIATION_UNAVAILABLE: No safe remediation handlers are registered.")
+                return 2
+            print(json.dumps({"registered_handlers": handlers}, indent=2))
+            return 0
+
         cfg = AuditorConfig(
-            repo_root=args.repo_root.resolve(),
+            repo_root=repo_root,
             mode=AuditorMode(args.mode),
             base_ref=args.base_ref,
             pr_number=args.pr_number,
             output_root=args.output_dir,
             max_remediation_cycles=args.max_remediation_cycles,
-            apply_remediations=bool(args.apply_remediations),
+            apply_remediations=bool(args.execute_remediation),
+            propose_remediations=bool(args.propose_remediation),
             run_full_pytest=bool(args.run_full_pytest),
             run_sentinel_tests=not bool(args.no_sentinel_tests),
             require_test_evidence=True,
@@ -118,7 +133,12 @@ def main(argv: list[str] | None = None) -> int:
             inspect_github=not bool(args.skip_github),
         )
         orchestrator = AutonomousAuditOrchestrator(cfg)
-        bundle, written = orchestrator.run(write_evidence=True)
+        if cfg.mode == AuditorMode.REMEDIATE and len(orchestrator.remediation_engineer.registry) == 0:
+            print("REMEDIATION_UNAVAILABLE: Handler registry is empty; cannot execute automatic remediation.")
+            return 2
+
+        cmd_str = "python3 -m trader.autonomous_auditor.cli " + " ".join(argv or [f"--mode {args.mode}"])
+        bundle, written = orchestrator.run(write_evidence=True, command_executed=cmd_str)
     except (AuditorConfigError, AuditorSafetyViolationError) as exc:
         print(f"AUTONOMOUS_AUDITOR_ERROR: {exc}")
         return 3
@@ -138,8 +158,6 @@ def main(argv: list[str] | None = None) -> int:
         f"| evidence_dir={bundle.evidence_dir}"
     )
 
-    # In logs/verify/remediate/pr/full/readiness modes, exit code reflects engineering readiness
-    # (or verification/log status for dedicated modes) while never returning 0 on FAIL/BLOCKED.
     if bundle.mode == AuditorMode.LOGS:
         return verdict_to_exit_code(bundle.log_investigation.status)
     if bundle.mode == AuditorMode.VERIFY:

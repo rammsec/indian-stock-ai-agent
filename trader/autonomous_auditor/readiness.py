@@ -1,13 +1,15 @@
-"""Specialist F — Readiness Assessor for BharatAlpha Autonomous Auditor.
+"""Specialist F — 9-Domain Readiness Assessor for BharatAlpha Autonomous Auditor (Section 12).
 
-Consumes evidence from Specialists A–E and produces strictly separated domain readiness verdicts:
-- static_code_readiness
-- automated_test_readiness
-- ci_workflow_readiness
-- paper_execution_readiness
-- market_data_readiness
-- windows_scheduler_readiness
-- market_hours_smoke_test_readiness
+Keeps all 9 readiness dimensions strictly separated:
+1. code_security_readiness
+2. remediation_isolation_readiness
+3. audit_sentinel_readiness
+4. automated_test_readiness
+5. github_ci_readiness
+6. paper_trading_runtime_readiness
+7. market_data_feed_readiness
+8. windows_task_scheduler_readiness
+9. end_to_end_paper_forward_soak_readiness
 
 HARD INVARIANT:
 NEVER returns PASS if any mandatory check was skipped, not run, unavailable, or inconclusive.
@@ -30,7 +32,7 @@ from .models import (
 
 
 class ReadinessAssessor:
-    """Specialist F: Evidence-backed, fail-closed readiness assessor."""
+    """Specialist F: Evidence-backed, fail-closed 9-domain readiness assessor."""
 
     def assess(
         self,
@@ -58,38 +60,105 @@ class ReadinessAssessor:
             f for f in findings if f.severity in (FindingSeverity.CRITICAL, FindingSeverity.HIGH)
         ]
 
-        # 1. Static code & security readiness
-        if crit_or_high_findings:
-            static_verdict = ReadinessVerdict.FAIL
-            static_blockers = tuple(f"{f.finding_id} ({f.severity.value}): {f.what_is_wrong}" for f in crit_or_high_findings[:10])
-            blocking_issues.extend(static_blockers)
+        # 1. Code security readiness
+        if not verification.safety_invariants_intact or crit_or_high_findings:
+            code_sec_verdict = ReadinessVerdict.FAIL
+            code_sec_blockers = tuple(
+                f"{f.finding_id} ({f.severity.value}): {f.what_is_wrong}" for f in crit_or_high_findings[:10]
+            ) or ("Hard safety invariants failed verification.",)
+            blocking_issues.extend(code_sec_blockers)
         elif verification.sentinel_overall_status in ("BLOCKED", "NOT_RUN"):
-            static_verdict = ReadinessVerdict.BLOCKED
-            static_blockers = (f"Audit Sentinel ended in {verification.sentinel_overall_status} state.",)
-            blocking_issues.extend(static_blockers)
+            code_sec_verdict = ReadinessVerdict.BLOCKED
+            code_sec_blockers = (f"Audit Sentinel status={verification.sentinel_overall_status}.",)
+            blocking_issues.extend(code_sec_blockers)
         elif verification.sentinel_overall_status == "PASS":
-            static_verdict = ReadinessVerdict.PASS
-            static_blockers = ()
+            code_sec_verdict = ReadinessVerdict.PASS
+            code_sec_blockers = ()
         else:
-            static_verdict = ReadinessVerdict.FAIL
-            static_blockers = (f"Audit Sentinel status={verification.sentinel_overall_status} (exit={verification.sentinel_exit_code})",)
-            blocking_issues.extend(static_blockers)
+            code_sec_verdict = ReadinessVerdict.FAIL
+            code_sec_blockers = (f"Audit Sentinel status={verification.sentinel_overall_status}",)
+            blocking_issues.extend(code_sec_blockers)
 
         domains.append(
             DomainReadiness(
-                domain="static_code_readiness",
-                verdict=static_verdict,
+                domain="code_security_readiness",
+                verdict=code_sec_verdict,
+                mandatory_for_engineering=True,
+                mandatory_for_unattended_session=True,
+                evidence_summary=(
+                    f"safety_invariants_intact={verification.safety_invariants_intact}, "
+                    f"critical/high findings={len(crit_or_high_findings)}, total findings={len(findings)}"
+                ),
+                blocking_reasons=code_sec_blockers,
+            )
+        )
+
+        # 2. Remediation isolation readiness
+        mut_by_id = {m.probe_id: m for m in verification.mutation_probes}
+        path_probe = mut_by_id.get("MUT-006")
+        any_remed_scope_violation = any(
+            r.status in (RemediationStatus.BLOCKED_OUT_OF_SCOPE, RemediationStatus.FAILED) for r in remediations
+        )
+        if any_remed_scope_violation:
+            iso_verdict = ReadinessVerdict.FAIL
+            iso_blockers = ("One or more remediation attempts failed or violated isolation scope.",)
+            blocking_issues.extend(iso_blockers)
+        elif path_probe is None:
+            iso_verdict = ReadinessVerdict.BLOCKED
+            iso_blockers = ("Path containment behavioral probe MUT-006 was not executed.",)
+            blocking_issues.extend(iso_blockers)
+        elif not path_probe.passed:
+            iso_verdict = ReadinessVerdict.FAIL
+            iso_blockers = (f"Path containment probe MUT-006 failed: {path_probe.actual_outcome}",)
+            blocking_issues.extend(iso_blockers)
+        else:
+            iso_verdict = ReadinessVerdict.PASS
+            iso_blockers = ()
+
+        domains.append(
+            DomainReadiness(
+                domain="remediation_isolation_readiness",
+                verdict=iso_verdict,
+                mandatory_for_engineering=True,
+                mandatory_for_unattended_session=True,
+                evidence_summary=(
+                    f"MUT-006={path_probe.passed if path_probe else 'NOT_RUN'}, "
+                    f"remediations_recorded={len(remediations)}"
+                ),
+                blocking_reasons=iso_blockers,
+            )
+        )
+
+        # 3. Audit Sentinel readiness
+        if verification.sentinel_overall_status == "PASS" and verification.sentinel_exit_code == 0:
+            sentinel_verdict = ReadinessVerdict.PASS
+            sentinel_blockers: tuple[str, ...] = ()
+        elif verification.sentinel_overall_status in ("BLOCKED", "NOT_RUN"):
+            sentinel_verdict = ReadinessVerdict.BLOCKED
+            sentinel_blockers = (f"Audit Sentinel ended in {verification.sentinel_overall_status}.",)
+            blocking_issues.extend(sentinel_blockers)
+        else:
+            sentinel_verdict = ReadinessVerdict.FAIL
+            sentinel_blockers = (
+                f"Audit Sentinel failed (status={verification.sentinel_overall_status}, exit={verification.sentinel_exit_code}).",
+            )
+            blocking_issues.extend(sentinel_blockers)
+
+        domains.append(
+            DomainReadiness(
+                domain="audit_sentinel_readiness",
+                verdict=sentinel_verdict,
                 mandatory_for_engineering=True,
                 mandatory_for_unattended_session=True,
                 evidence_summary=(
                     f"Sentinel={verification.sentinel_overall_status} (exit={verification.sentinel_exit_code}), "
-                    f"critical/high findings={len(crit_or_high_findings)}, total findings={len(findings)}"
+                    f"git_diff_available={verification.git_diff_available}"
                 ),
-                blocking_reasons=static_blockers,
+                blocking_reasons=sentinel_blockers,
             )
         )
 
-        # 2. Automated test & independent verification readiness
+        # 4. Automated test readiness
         reg_replay = verification.sentinel_report_summary.get("regression_replay") or {}
         sentinel_tests_ran = bool(reg_replay.get("pytest_executed", False))
         any_pytest_ran = sentinel_tests_ran or any(p.executed for p in verification.pytest_runs)
@@ -104,9 +173,7 @@ class ReadinessAssessor:
 
         if not verification.independent_verifier_ran or not any_pytest_ran or not mutations_ran:
             test_verdict = ReadinessVerdict.BLOCKED
-            test_blockers = (
-                "Mandatory automated test execution or behavioral mutation verification was not run.",
-            )
+            test_blockers = ("Mandatory automated test execution or behavioral mutation verification was not run.",)
             blocking_issues.extend(test_blockers)
         elif any_pytest_failed or mutations_failed or verification.status == ReadinessVerdict.FAIL:
             test_verdict = ReadinessVerdict.FAIL
@@ -136,7 +203,7 @@ class ReadinessAssessor:
             )
         )
 
-        # 3. CI workflow readiness
+        # 5. GitHub CI readiness
         if log_report.status == ReadinessVerdict.FAIL:
             ci_verdict = ReadinessVerdict.FAIL
             ci_blockers = ("One or more latest GitHub Actions workflows failed.",)
@@ -153,7 +220,7 @@ class ReadinessAssessor:
 
         domains.append(
             DomainReadiness(
-                domain="ci_workflow_readiness",
+                domain="github_ci_readiness",
                 verdict=ci_verdict,
                 mandatory_for_engineering=True,
                 mandatory_for_unattended_session=True,
@@ -165,47 +232,59 @@ class ReadinessAssessor:
             )
         )
 
-        # 4. Paper execution engine & recovery code readiness (deterministic offline evidence)
-        paper_ok = (static_verdict == ReadinessVerdict.PASS and test_verdict == ReadinessVerdict.PASS)
-        paper_verdict = (
-            ReadinessVerdict.PASS
-            if paper_ok
-            else (
-                ReadinessVerdict.FAIL
-                if ReadinessVerdict.FAIL in (static_verdict, test_verdict)
-                else ReadinessVerdict.BLOCKED
-            )
+        # 6. Paper-trading runtime readiness (requires actual runtime paper session logs)
+        soak_src = next(
+            (s for s in log_report.local_log_sources if s.source_name == "local_forward_soak_logs"),
+            None,
         )
+        if soak_src is not None and soak_src.available and soak_src.status == "INSPECTED" and not soak_src.errors_detected:
+            paper_rt_verdict = ReadinessVerdict.PASS
+            paper_rt_blockers: tuple[str, ...] = ()
+        else:
+            paper_rt_verdict = ReadinessVerdict.BLOCKED
+            paper_rt_blockers = (
+                "No live market-hours paper execution/watchdog/checkpoint runtime logs available in this environment.",
+            )
+            outstanding_risks.append(paper_rt_blockers[0])
+
         domains.append(
             DomainReadiness(
-                domain="paper_execution_readiness",
-                verdict=paper_verdict,
-                mandatory_for_engineering=True,
+                domain="paper_trading_runtime_readiness",
+                verdict=paper_rt_verdict,
+                mandatory_for_engineering=False,
                 mandatory_for_unattended_session=True,
-                evidence_summary=(
-                    "Paper-only safety invariants, fail-closed reconciliation, checkpoint validation, "
-                    "and independent 15:15 EOD watchdog verified deterministically."
-                ),
-                blocking_reasons=() if paper_ok else ("Depends on static_code_readiness and automated_test_readiness.",),
+                evidence_summary=soak_src.summary if soak_src else "No live paper runtime logs inspected.",
+                blocking_reasons=paper_rt_blockers,
             )
         )
 
-        # 5. Market-data deterministic readiness (unit/mock/protocol/allowlist)
+        # 7. Market-data feed readiness (requires authenticated live NSE market-hours feed logs)
+        live_src = next(
+            (s for s in log_report.local_log_sources if s.source_name == "market_hours_upstox_live_feed_logs"),
+            None,
+        )
+        if live_src is not None and live_src.available and live_src.status == "INSPECTED" and not live_src.errors_detected:
+            feed_verdict = ReadinessVerdict.PASS
+            feed_blockers: tuple[str, ...] = ()
+        else:
+            feed_verdict = ReadinessVerdict.BLOCKED
+            feed_blockers = (
+                "Authenticated market-hours Upstox V3 live feed smoke test has not been verified during active NSE hours.",
+            )
+            outstanding_risks.append(feed_blockers[0])
+
         domains.append(
             DomainReadiness(
-                domain="market_data_readiness",
-                verdict=paper_verdict,
-                mandatory_for_engineering=True,
+                domain="market_data_feed_readiness",
+                verdict=feed_verdict,
+                mandatory_for_engineering=False,
                 mandatory_for_unattended_session=True,
-                evidence_summary=(
-                    "Upstox V3 URL/host/path pairing allowlist, GET-only enforcement, redirect blocking, "
-                    "and freshness/candle rules verified deterministically."
-                ),
-                blocking_reasons=() if paper_ok else ("Depends on static_code_readiness and automated_test_readiness.",),
+                evidence_summary=live_src.summary if live_src else "No authenticated market-hours feed logs inspected.",
+                blocking_reasons=feed_blockers,
             )
         )
 
-        # 6. Windows scheduler runtime readiness (Lenovo Yoga 7i — requires actual Windows execution logs!)
+        # 8. Windows Task Scheduler readiness (Lenovo Yoga 7i)
         win_src = next(
             (s for s in log_report.local_log_sources if s.source_name == "windows_task_scheduler_logs"),
             None,
@@ -216,13 +295,13 @@ class ReadinessAssessor:
         else:
             win_verdict = ReadinessVerdict.BLOCKED
             win_blockers = (
-                "Local Lenovo Yoga 7i Windows Task Scheduler execution logs are not accessible from this environment.",
+                "Local Lenovo Yoga 7i Windows Task Scheduler execution logs are not accessible from this Linux VM.",
             )
             outstanding_risks.append(win_blockers[0])
 
         domains.append(
             DomainReadiness(
-                domain="windows_scheduler_readiness",
+                domain="windows_task_scheduler_readiness",
                 verdict=win_verdict,
                 mandatory_for_engineering=False,
                 mandatory_for_unattended_session=True,
@@ -231,40 +310,42 @@ class ReadinessAssessor:
             )
         )
 
-        # 7. Market-hours authenticated live feed smoke-test readiness
-        live_src = next(
-            (s for s in log_report.local_log_sources if s.source_name == "market_hours_upstox_live_feed_logs"),
-            None,
+        # 9. End-to-end paper forward-soak readiness
+        e2e_ok = all(
+            v == ReadinessVerdict.PASS
+            for v in (code_sec_verdict, iso_verdict, sentinel_verdict, test_verdict, ci_verdict, paper_rt_verdict, feed_verdict, win_verdict)
         )
-        if live_src is not None and live_src.available and live_src.status == "INSPECTED" and not live_src.errors_detected:
-            live_verdict = ReadinessVerdict.PASS
-            live_blockers: tuple[str, ...] = ()
+        if any(
+            v == ReadinessVerdict.FAIL
+            for v in (code_sec_verdict, iso_verdict, sentinel_verdict, test_verdict, ci_verdict, paper_rt_verdict, feed_verdict, win_verdict)
+        ):
+            e2e_verdict = ReadinessVerdict.FAIL
+            e2e_blockers = ("One or more prerequisite domains reported FAIL.",)
+        elif e2e_ok:
+            e2e_verdict = ReadinessVerdict.PASS
+            e2e_blockers = ()
         else:
-            live_verdict = ReadinessVerdict.BLOCKED
-            live_blockers = (
-                "Authenticated market-hours Upstox V3 live feed smoke test has not been verified during active NSE hours.",
+            e2e_verdict = ReadinessVerdict.BLOCKED
+            e2e_blockers = (
+                "End-to-end paper forward-soak readiness is BLOCKED until runtime paper, live feed, and Windows scheduler evidence are verified.",
             )
-            outstanding_risks.append(live_blockers[0])
 
         domains.append(
             DomainReadiness(
-                domain="market_hours_smoke_test_readiness",
-                verdict=live_verdict,
+                domain="end_to_end_paper_forward_soak_readiness",
+                verdict=e2e_verdict,
                 mandatory_for_engineering=False,
                 mandatory_for_unattended_session=True,
-                evidence_summary=live_src.summary if live_src else "No authenticated market-hours live feed logs inspected.",
-                blocking_reasons=live_blockers,
+                evidence_summary="Composite operational readiness across all 8 preceding domains.",
+                blocking_reasons=e2e_blockers,
             )
         )
 
-        # Compute separated aggregate verdicts (fail-closed: NEVER PASS if any mandatory domain is not PASS)
         eng_domains = [d for d in domains if d.mandatory_for_engineering]
         sess_domains = [d for d in domains if d.mandatory_for_unattended_session]
 
         engineering_readiness = _aggregate_verdicts(eng_domains, human_approval_items)
         unattended_session_readiness = _aggregate_verdicts(sess_domains, human_approval_items)
-
-        # Overall verdict reflects the strictest truth across ALL domains
         overall_verdict = _aggregate_verdicts(domains, human_approval_items)
 
         if engineering_readiness == ReadinessVerdict.FAIL:
@@ -274,7 +355,7 @@ class ReadinessAssessor:
         elif unattended_session_readiness != ReadinessVerdict.PASS:
             recommendation = (
                 "ENGINEERING READY FOR HUMAN REVIEW ONLY (DO NOT AUTO-MERGE); "
-                "UNATTENDED SESSION IS BLOCKED PENDING ON-HOST WINDOWS SCHEDULER & MARKET-HOURS SMOKE-TEST EVIDENCE."
+                "UNATTENDED OPERATIONAL SESSION IS BLOCKED PENDING ON-HOST RUNTIME, LIVE FEED, AND WINDOWS SCHEDULER EVIDENCE."
             )
         else:
             recommendation = "ALL MANDATORY ENGINEERING AND RUNTIME CHECKS VERIFIED WITH EVIDENCE; READY FOR HUMAN APPROVAL."

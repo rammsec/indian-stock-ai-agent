@@ -159,3 +159,12 @@ class ReadOnlyGitHubClient:
         if rc != 0:
             return None, redact_sensitive_text(stderr.strip() or f"git show {spec} exited {rc}")
         return redact_sensitive_text(out), None
+
+    def get_git_diff_patch(self, base_ref: str | None) -> str:
+        """Capture read-only unified diff against base_ref for evidence packaging."""
+        if not base_ref or base_ref.startswith("-"):
+            return ""
+        rc, out, _, err = self._run_readonly(["git", "diff", f"{base_ref}...HEAD"])
+        if err is not None or rc != 0:
+            return ""
+        return redact_sensitive_text(out)

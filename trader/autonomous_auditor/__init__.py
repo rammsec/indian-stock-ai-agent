@@ -15,6 +15,8 @@ from .config import (
     assert_auditor_safety_invariants,
     assert_not_protected_branch,
     is_path_in_permitted_remediation_scope,
+    is_protected_trading_path,
+    validate_remediation_path,
 )
 from .evidence import (
     REQUIRED_EVIDENCE_FILES,
@@ -30,7 +32,9 @@ from .models import (
     AuditFinding,
     AuditorMode,
     AutonomousAuditBundle,
+    ConfidenceLevel,
     DomainReadiness,
+    EvidenceBasis,
     FindingSeverity,
     LocalLogSourceEvidence,
     LogInvestigationReport,
@@ -41,6 +45,7 @@ from .models import (
     RemediationAttempt,
     RemediationRecord,
     RemediationStatus,
+    ReproductionEvidence,
     RootCauseCategory,
     RootCauseRecord,
     VerificationReport,
@@ -48,7 +53,13 @@ from .models import (
 )
 from .orchestrator import AutonomousAuditOrchestrator
 from .readiness import ReadinessAssessor
-from .remediation import RemediationEngineer
+from .remediation import (
+    HandlerRegistryError,
+    RemediationEngineer,
+    RemediationHandlerSpec,
+    SafeHandlerRegistry,
+    build_default_handler_registry,
+)
 from .reporting import render_audit_markdown
 from .root_cause import RootCauseAnalyst
 
@@ -71,9 +82,12 @@ __all__ = [
     "AutonomousAuditBundle",
     "AutonomousAuditOrchestrator",
     "CodeAuditor",
+    "ConfidenceLevel",
     "DIRECT_PUSH_TO_MAIN_ALLOWED",
     "DomainReadiness",
+    "EvidenceBasis",
     "FindingSeverity",
+    "HandlerRegistryError",
     "IndependentVerifier",
     "LIVE_ORDERS_ENABLED",
     "LIVE_TRADING_ENABLED",
@@ -91,22 +105,28 @@ __all__ = [
     "ReadinessVerdict",
     "RemediationAttempt",
     "RemediationEngineer",
+    "RemediationHandlerSpec",
     "RemediationRecord",
     "RemediationStatus",
+    "ReproductionEvidence",
     "RootCauseAnalyst",
     "RootCauseCategory",
     "RootCauseRecord",
+    "SafeHandlerRegistry",
     "TRADING_MODE",
     "VerificationReport",
     "WorkflowRunEvidence",
     "assert_auditor_safety_invariants",
     "assert_not_protected_branch",
+    "build_default_handler_registry",
     "is_path_in_permitted_remediation_scope",
+    "is_protected_trading_path",
     "main",
     "redact_payload",
     "redact_sensitive_text",
     "render_audit_markdown",
     "utc_now_iso",
+    "validate_remediation_path",
     "verdict_to_exit_code",
     "write_evidence_package",
 ]

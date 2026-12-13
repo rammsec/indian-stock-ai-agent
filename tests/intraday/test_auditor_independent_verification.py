@@ -20,7 +20,7 @@ def test_independent_verifier_behavioral_mutation_and_normal_probes_pass() -> No
     verifier = IndependentVerifier(cfg)
     probes, normal = verifier.run_behavioral_mutation_probes()
 
-    assert len(probes) == 5
+    assert len(probes) == 6
     for probe in probes:
         assert probe.is_behavioral_mutation is True
         assert probe.passed is True, f"Behavioral probe {probe.probe_id} failed: {probe.actual_outcome}"
@@ -29,6 +29,7 @@ def test_independent_verifier_behavioral_mutation_and_normal_probes_pass() -> No
     assert normal["safe_paper_config_functional"] is True
     assert normal["valid_checkpoint_restores"] is True
     assert normal["valid_upstox_get_allowed"] is True
+    assert normal["valid_remediation_path_allowed"] is True
 
 
 def test_independent_verifier_marks_remediation_failed_if_evidence_blocked_or_failed() -> None:

@@ -45,15 +45,71 @@ class RootCauseCategory(str, Enum):
     UNKNOWN_INSUFFICIENT_EVIDENCE = "unknown_insufficient_evidence"
 
 
+class EvidenceBasis(str, Enum):
+    STATIC_EVIDENCE = "STATIC_EVIDENCE"
+    LOG_EVIDENCE = "LOG_EVIDENCE"
+    REPRODUCED = "REPRODUCED"
+    INDEPENDENTLY_VERIFIED = "INDEPENDENTLY_VERIFIED"
+    UNKNOWN_INSUFFICIENT_EVIDENCE = "UNKNOWN_INSUFFICIENT_EVIDENCE"
+
+
+class ConfidenceLevel(str, Enum):
+    UNKNOWN = "UNKNOWN"
+    LOW = "LOW"
+    MEDIUM = "MEDIUM"
+    HIGH = "HIGH"
+    VERIFIED = "VERIFIED"
+
+
 class RemediationStatus(str, Enum):
     PROPOSED = "PROPOSED"
     APPLIED = "APPLIED"
     VERIFIED = "VERIFIED"
     FAILED = "FAILED"
+    BLOCKED = "BLOCKED"
     BLOCKED_OUT_OF_SCOPE = "BLOCKED_OUT_OF_SCOPE"
     REQUIRES_HUMAN_APPROVAL = "REQUIRES_HUMAN_APPROVAL"
+    NO_SAFE_HANDLER_AVAILABLE = "NO_SAFE_HANDLER_AVAILABLE"
     CYCLE_LIMIT_REACHED = "CYCLE_LIMIT_REACHED"
+    SKIPPED_AUDIT_ONLY = "SKIPPED_AUDIT_ONLY"
     SKIPPED_DRY_RUN = "SKIPPED_DRY_RUN"
+
+
+@dataclass(frozen=True)
+class ReproductionEvidence:
+    command: str
+    environment: str
+    commit_sha: str
+    exit_code: int | None
+    output_excerpt: str
+    reproduced_at_utc: str = ""
+
+    def is_complete(self) -> tuple[bool, tuple[str, ...]]:
+        missing: list[str] = []
+        if not self.command or not self.command.strip():
+            missing.append("command")
+        if not self.environment or not self.environment.strip():
+            missing.append("environment")
+        if not self.commit_sha or not self.commit_sha.strip() or self.commit_sha.upper() == "UNKNOWN":
+            missing.append("commit_sha")
+        if self.exit_code is None:
+            missing.append("exit_code")
+        if not self.output_excerpt or not self.output_excerpt.strip():
+            missing.append("output_excerpt")
+        return len(missing) == 0, tuple(missing)
+
+    def to_dict(self) -> dict[str, Any]:
+        complete, missing = self.is_complete()
+        return {
+            "command": self.command,
+            "environment": self.environment,
+            "commit_sha": self.commit_sha,
+            "exit_code": self.exit_code,
+            "output_excerpt": self.output_excerpt,
+            "reproduced_at_utc": self.reproduced_at_utc,
+            "complete": complete,
+            "missing_fields": list(missing),
+        }
 
 
 @dataclass(frozen=True)
@@ -71,6 +127,8 @@ class AuditFinding:
     required_regression_test: str
     evidence: str = ""
     requires_human_approval: bool = False
+    evidence_basis: EvidenceBasis = EvidenceBasis.STATIC_EVIDENCE
+    reproduction_evidence: ReproductionEvidence | None = None
 
     def to_dict(self) -> dict[str, Any]:
         return {
@@ -86,6 +144,8 @@ class AuditFinding:
             "recommended_correction": self.recommended_correction,
             "required_regression_test": self.required_regression_test,
             "evidence": self.evidence,
+            "evidence_basis": self.evidence_basis.value,
+            "reproduction_evidence": self.reproduction_evidence.to_dict() if self.reproduction_evidence else None,
             "requires_human_approval": self.requires_human_approval,
         }
 
@@ -102,7 +162,7 @@ class WorkflowRunEvidence:
     url: str = ""
     failed_jobs: tuple[str, ...] = ()
     failed_steps: tuple[str, ...] = ()
-    log_completeness: str = "UNAVAILABLE"  # FULL | FAILED_STEPS_ONLY | EXCERPT | UNAVAILABLE
+    log_completeness: str = "UNAVAILABLE"  # FULL | FAILED_STEPS_ONLY | EXCERPT | JOB_METADATA_ONLY | UNAVAILABLE
     first_meaningful_error: str | None = None
     downstream_errors: tuple[str, ...] = ()
     log_excerpt: tuple[str, ...] = ()
@@ -181,17 +241,21 @@ class LogInvestigationReport:
         }
 
 
-@dataclass(frozen=True)
+@dataclass
 class RootCauseRecord:
     finding_id: str
     category: RootCauseCategory
-    confidence: str  # PROVEN | LIKELY | UNKNOWN
+    evidence_basis: EvidenceBasis
+    confidence: ConfidenceLevel
     reproduced: bool
     failing_execution_path: str
     first_divergence_point: str
     expected_behavior: str
     actual_behavior: str
     evidence_items: tuple[str, ...] = ()
+    reproduction_evidence: ReproductionEvidence | None = None
+    conflicting_evidence: tuple[str, ...] = ()
+    unavailable_evidence: tuple[str, ...] = ()
     external_dependencies_checked: tuple[str, ...] = ()
     environmental_factors: tuple[str, ...] = ()
     safe_remediation_feasible: bool = False
@@ -201,13 +265,17 @@ class RootCauseRecord:
         return {
             "finding_id": self.finding_id,
             "category": self.category.value,
-            "confidence": self.confidence,
+            "evidence_basis": self.evidence_basis.value,
+            "confidence": self.confidence.value,
             "reproduced": self.reproduced,
             "failing_execution_path": self.failing_execution_path,
             "first_divergence_point": self.first_divergence_point,
             "expected_behavior": self.expected_behavior,
             "actual_behavior": self.actual_behavior,
             "evidence_items": list(self.evidence_items),
+            "reproduction_evidence": self.reproduction_evidence.to_dict() if self.reproduction_evidence else None,
+            "conflicting_evidence": list(self.conflicting_evidence),
+            "unavailable_evidence": list(self.unavailable_evidence),
             "external_dependencies_checked": list(self.external_dependencies_checked),
             "environmental_factors": list(self.environmental_factors),
             "safe_remediation_feasible": self.safe_remediation_feasible,
@@ -224,6 +292,9 @@ class RemediationAttempt:
     functions_modified: tuple[str, ...]
     status: RemediationStatus
     detail: str
+    independently_detected_changes: tuple[str, ...] = ()
+    isolated_worktree_used: bool = False
+    patch_applied: bool = False
 
     def to_dict(self) -> dict[str, Any]:
         return {
@@ -231,9 +302,12 @@ class RemediationAttempt:
             "timestamp_utc": self.timestamp_utc,
             "action_taken": self.action_taken,
             "files_modified": list(self.files_modified),
+            "independently_detected_changes": list(self.independently_detected_changes),
             "functions_modified": list(self.functions_modified),
             "status": self.status.value,
             "detail": self.detail,
+            "isolated_worktree_used": self.isolated_worktree_used,
+            "patch_applied": self.patch_applied,
         }
 
 
@@ -249,6 +323,8 @@ class RemediationRecord:
     expected_behavior_after_fix: str
     status: RemediationStatus
     max_cycles_allowed: int
+    handler_id: str | None = None
+    permitted_manifest: tuple[str, ...] = ()
     attempts: list[RemediationAttempt] = field(default_factory=list)
     files_modified: list[str] = field(default_factory=list)
     functions_modified: list[str] = field(default_factory=list)
@@ -257,6 +333,8 @@ class RemediationRecord:
     def to_dict(self) -> dict[str, Any]:
         return {
             "finding_id": self.finding_id,
+            "handler_id": self.handler_id,
+            "permitted_manifest": list(self.permitted_manifest),
             "original_failure": self.original_failure,
             "original_implementation": self.original_implementation,
             "root_cause": self.root_cause,
@@ -285,6 +363,8 @@ class PytestExecutionEvidence:
     skipped: int = 0
     errors: int = 0
     duration_seconds: float = 0.0
+    command: str = ""
+    commit_sha: str | None = None
     output_tail: tuple[str, ...] = ()
     error_detail: str | None = None
 
@@ -292,6 +372,8 @@ class PytestExecutionEvidence:
         return {
             "suite_name": self.suite_name,
             "targets": list(self.targets),
+            "command": self.command,
+            "commit_sha": self.commit_sha,
             "executed": self.executed,
             "exit_code": self.exit_code,
             "passed": self.passed,
@@ -334,6 +416,12 @@ class VerificationReport:
     independent_verifier_ran: bool
     sentinel_overall_status: str
     sentinel_exit_code: int | None
+    audited_commit_sha: str | None = None
+    base_sha: str | None = None
+    git_diff_available: bool = False
+    git_diff_changed_files: list[str] = field(default_factory=list)
+    protected_files_changed: list[str] = field(default_factory=list)
+    safety_invariants_intact: bool = True
     sentinel_report_summary: dict[str, Any] = field(default_factory=dict)
     pytest_runs: list[PytestExecutionEvidence] = field(default_factory=list)
     mutation_probes: list[MutationProbeResult] = field(default_factory=list)
@@ -345,6 +433,12 @@ class VerificationReport:
         return {
             "verified_at_utc": self.verified_at_utc,
             "independent_verifier_ran": self.independent_verifier_ran,
+            "audited_commit_sha": self.audited_commit_sha,
+            "base_sha": self.base_sha,
+            "git_diff_available": self.git_diff_available,
+            "git_diff_changed_files": list(self.git_diff_changed_files),
+            "protected_files_changed": list(self.protected_files_changed),
+            "safety_invariants_intact": self.safety_invariants_intact,
             "status": self.status.value,
             "sentinel_overall_status": self.sentinel_overall_status,
             "sentinel_exit_code": self.sentinel_exit_code,
@@ -421,8 +515,9 @@ class AutonomousAuditBundle:
     log_investigation: LogInvestigationReport
     verification: VerificationReport
     readiness: ReadinessDecision
+    command_executed: str = ""
     evidence_dir: str | None = None
-    schema_version: str = "bharatalpha_autonomous_auditor_report_v1"
+    schema_version: str = "bharatalpha_autonomous_auditor_report_v2"
 
     def to_dict(self) -> dict[str, Any]:
         return {
@@ -437,6 +532,7 @@ class AutonomousAuditBundle:
             "base_ref": self.base_ref,
             "base_sha": self.base_sha,
             "pr_number": self.pr_number,
+            "command_executed": self.command_executed,
             "safety_invariants": self.safety_invariants,
             "findings_count": len(self.findings),
             "findings": [f.to_dict() for f in self.findings],

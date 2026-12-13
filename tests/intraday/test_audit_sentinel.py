@@ -647,3 +647,33 @@ def test_26_aud005_workflow_integrity_catches_unsafe_workflows(tmp_path: Path) -
     rule_ids = {f.rule_id for f in findings}
     for expected_id in ("SENT-WF-001", "SENT-WF-002", "SENT-WF-003", "SENT-WF-004", "SENT-WF-005", "SENT-WF-006", "SENT-WF-007"):
         assert expected_id in rule_ids, f"Missing expected workflow rule {expected_id}; got {rule_ids}"
+
+
+def test_27_section8_ci_blocks_override_and_requires_test_evidence(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("GITHUB_ACTIONS", "true")
+
+    # 1. changed_files_override without allow_test_override=True is rejected in CI
+    bad_cfg = SentinelConfig(
+        repo_root=REPO_ROOT,
+        mode=AuditMode.PR,
+        changed_files_override=("README.md",),
+    )
+    with pytest.raises(SentinelConfigError, match="prohibited in CI"):
+        bad_cfg.validate()
+
+    # 2. In CI PR mode without --run-tests, CLI defaults require_test_evidence=True -> BLOCKED (exit 2)
+    rc = sentinel_main(
+        [
+            "--mode",
+            "pr",
+            "--base-ref",
+            "HEAD",
+            "--repo-root",
+            str(REPO_ROOT),
+            "--output-dir",
+            str(tmp_path / "ci_pr_out"),
+        ]
+    )
+    assert rc == EXIT_BLOCKED

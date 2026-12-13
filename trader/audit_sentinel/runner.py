@@ -389,16 +389,26 @@ def main(argv: list[str] | None = None) -> int:
     )
 
     try:
+        import os
+
         args = parser.parse_args(argv)
         mode = AuditMode(args.mode)
         run_tests = bool(args.run_tests or mode == AuditMode.REGRESSION)
+        in_ci = (
+            os.environ.get("GITHUB_ACTIONS", "").strip().lower() == "true"
+            or os.environ.get("CI", "").strip().lower() == "true"
+        )
+        require_evidence = bool(
+            args.require_test_evidence
+            or (in_ci and mode in (AuditMode.PR, AuditMode.SCHEDULED, AuditMode.REGRESSION))
+        )
         cfg = SentinelConfig(
             repo_root=args.repo_root.resolve(),
             mode=mode,
             base_ref=args.base_ref if mode == AuditMode.PR else None,
             output_dir=args.output_dir,
             run_pytest_regression=run_tests,
-            require_test_evidence=bool(args.require_test_evidence),
+            require_test_evidence=require_evidence,
         )
         report = run_sentinel(cfg, write_output=True)
     except (SentinelConfigError, SentinelReportError, SystemExit) as exc:
