@@ -35,6 +35,46 @@ class AuditMode(str, Enum):
     LOCAL = "local"
 
 
+class GitDiffStatus(str, Enum):
+    SUCCESS_WITH_CHANGES = "SUCCESS_WITH_CHANGES"
+    SUCCESS_EMPTY_DIFF = "SUCCESS_EMPTY_DIFF"
+    BLOCKED_INVALID_BASE = "BLOCKED_INVALID_BASE"
+    BLOCKED_MISSING_HEAD = "BLOCKED_MISSING_HEAD"
+    BLOCKED_GIT_EXECUTION = "BLOCKED_GIT_EXECUTION"
+    BLOCKED_DIFF_FAILURE = "BLOCKED_DIFF_FAILURE"
+
+
+@dataclass(frozen=True)
+class GitDiffResult:
+    status: GitDiffStatus
+    changed_files: tuple[str, ...] = ()
+    base_ref: str | None = None
+    base_sha: str | None = None
+    head_sha: str | None = None
+    error_detail: str | None = None
+    exit_code: int | None = None
+
+    @property
+    def is_blocked(self) -> bool:
+        return self.status not in (
+            GitDiffStatus.SUCCESS_WITH_CHANGES,
+            GitDiffStatus.SUCCESS_EMPTY_DIFF,
+        )
+
+    def to_dict(self) -> dict[str, Any]:
+        return {
+            "status": self.status.value,
+            "is_blocked": self.is_blocked,
+            "changed_files_count": len(self.changed_files),
+            "changed_files": list(self.changed_files),
+            "base_ref": self.base_ref,
+            "base_sha": self.base_sha,
+            "head_sha": self.head_sha,
+            "error_detail": self.error_detail,
+            "exit_code": self.exit_code,
+        }
+
+
 class SentinelConfigError(ValueError):
     """Raised when Sentinel configuration is invalid (exit code 3)."""
 

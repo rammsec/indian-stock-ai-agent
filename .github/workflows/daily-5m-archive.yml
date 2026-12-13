@@ -41,3 +41,4 @@ jobs:
           path: |
             data/intraday/
             data/lab/daily_archive_health.json
+          retention-days: 30

@@ -89,6 +89,8 @@ def assert_paper_only_live_runner(
     *,
     live_trading_enabled: bool = False,
     read_only: bool = True,
+    trading_mode: str | None = None,
+    live_orders_enabled: bool | None = None,
 ) -> None:
     """Fail-closed safety guard ensuring paper-only, read-only execution at all times."""
     assert_read_only_recorder_config(
@@ -102,6 +104,14 @@ def assert_paper_only_live_runner(
     if not read_only or not READ_ONLY_MODE:
         raise RuntimeError(
             "SAFETY VIOLATION: LivePaperTradingRunner requires READ_ONLY_MODE=True."
+        )
+    if trading_mode is not None and trading_mode.strip().upper() != "PAPER":
+        raise RuntimeError(
+            f"SAFETY VIOLATION: LivePaperTradingRunner requires TRADING_MODE='PAPER' (got {trading_mode!r})."
+        )
+    if live_orders_enabled:
+        raise RuntimeError(
+            "SAFETY VIOLATION: LivePaperTradingRunner prohibits LIVE_ORDERS_ENABLED=True."
         )
 
 

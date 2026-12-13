@@ -148,6 +148,23 @@ def assert_read_only_recorder_config(
             "SAFETY VIOLATION: Tick recorder requires read_only=True at all times."
         )
 
+    env_mode = os.environ.get("TRADING_MODE", "PAPER").strip().upper()
+    if env_mode != "PAPER":
+        raise RuntimeError(
+            f"SAFETY VIOLATION: TRADING_MODE must be 'PAPER' (got {env_mode!r})."
+        )
+    for env_key in ("LIVE_ORDERS_ENABLED", "LIVE_TRADING_ENABLED"):
+        env_val = os.environ.get(env_key, "false").strip().lower()
+        if env_val not in ("false", "0", "no", "off", ""):
+            raise RuntimeError(
+                f"SAFETY VIOLATION: {env_key} must be 'false' (got {env_val!r})."
+            )
+    env_read_only = os.environ.get("READ_ONLY_MODE", "true").strip().lower()
+    if env_read_only not in ("true", "1", "yes", "on", ""):
+        raise RuntimeError(
+            f"SAFETY VIOLATION: READ_ONLY_MODE must be 'true' (got {env_read_only!r})."
+        )
+
 
 def is_within_nse_session_ist(ts: datetime) -> bool:
     """Return True iff `ts` falls on an NSE trading day strictly inside [09:15:00, 15:30:00) IST."""

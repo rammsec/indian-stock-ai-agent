@@ -128,11 +128,21 @@ def _summarize_trade_group(trades: list[dict[str, Any]]) -> dict[str, Any]:
     }
 
 
+def _is_inserted_result(res: Any) -> bool:
+    """Explicitly check insertion flag for `(record, was_inserted)` tuples or bools."""
+    if isinstance(res, tuple) and len(res) >= 2:
+        return bool(res[1])
+    return bool(res)
+
+
 def _record_to_council_ledger(
     ledger_dir: Path,
     trade_entries: list[dict[str, Any]],
-) -> tuple[int, int]:
-    """Record predictions & settled outcomes into UnifiedPerformanceLedger when duckdb is installed."""
+) -> tuple[int, int, int, int]:
+    """Record predictions & settled outcomes into UnifiedPerformanceLedger when duckdb is installed.
+
+    Returns `(new_preds, new_outs, duplicate_preds_skipped, duplicate_outs_skipped)`.
+    """
     try:
         from backend.council.ledger import UnifiedPerformanceLedger
         from backend.council.schemas import (
@@ -142,11 +152,13 @@ def _record_to_council_ledger(
             make_prediction_id,
         )
     except ImportError:
-        return 0, 0
+        return 0, 0, 0, 0
 
     ledger = UnifiedPerformanceLedger(ledger_dir)
     new_preds = 0
     new_outs = 0
+    dup_preds = 0
+    dup_outs = 0
     for item in trade_entries:
         sym = item["symbol"]
         entry_ts = item["entry_ts"]
@@ -190,8 +202,10 @@ def _record_to_council_ledger(
             },
             model_or_strategy_version=f"{profile}:{agent_ver}",
         )
-        if ledger.record_prediction(pred_rec):
+        if _is_inserted_result(ledger.record_prediction(pred_rec)):
             new_preds += 1
+        else:
+            dup_preds += 1
 
         out_id = make_outcome_id(pred_id, "INTRADAY_SESSION")
         out_rec = AgentOutcomeRecord(
@@ -209,9 +223,11 @@ def _record_to_council_ledger(
             exit_price=exit_px,
             notes=f"exit_reason={exit_reason};net_pnl_inr={net_pnl:.2f}",
         )
-        if ledger.record_outcome(out_rec):
+        if _is_inserted_result(ledger.record_outcome(out_rec)):
             new_outs += 1
-    return new_preds, new_outs
+        else:
+            dup_outs += 1
+    return new_preds, new_outs, dup_preds, dup_outs
 
 
 def run_post_session_learning(
@@ -282,9 +298,12 @@ def run_post_session_learning(
                 }
             )
 
-    newly_recorded_predictions, newly_recorded_outcomes = _record_to_council_ledger(
-        ledger_dir, ledger_inputs
-    )
+    (
+        newly_recorded_predictions,
+        newly_recorded_outcomes,
+        duplicate_predictions_skipped,
+        duplicate_outcomes_skipped,
+    ) = _record_to_council_ledger(ledger_dir, ledger_inputs)
 
     # Aggregate learning analytics
     by_symbol: dict[str, list[dict[str, Any]]] = defaultdict(list)
@@ -350,6 +369,8 @@ def run_post_session_learning(
         "total_live_paper_trades": len(all_trades),
         "ledger_newly_recorded_predictions": newly_recorded_predictions,
         "ledger_newly_recorded_outcomes": newly_recorded_outcomes,
+        "ledger_duplicate_predictions_skipped": duplicate_predictions_skipped,
+        "ledger_duplicate_outcomes_skipped": duplicate_outcomes_skipped,
         "overall": _summarize_trade_group(all_trades),
         "by_side": {k: _summarize_trade_group(v) for k, v in sorted(by_side.items())},
         "by_symbol": {k: _summarize_trade_group(v) for k, v in sorted(by_symbol.items())},
