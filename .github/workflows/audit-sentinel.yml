@@ -79,5 +79,5 @@ jobs:
         with:
           name: audit-sentinel-report-${{ github.run_id }}
           path: artifacts/audit_sentinel/
-          if-no-files-found: warn
+          if-no-files-found: error
           retention-days: 30

@@ -115,6 +115,8 @@ def assert_upstox_paper_only(
     *,
     trading_mode: str | None = None,
     live_orders_enabled: bool | None = None,
+    live_trading_enabled: bool | None = None,
+    read_only_mode: bool | None = None,
 ) -> None:
     """Fail-closed guard enforcing all four paper-only / read-only safety invariants."""
     if TRADING_MODE != "PAPER" or LIVE_ORDERS_ENABLED or LIVE_TRADING_ENABLED or not READ_ONLY_MODE:
@@ -140,17 +142,29 @@ def assert_upstox_paper_only(
                 f"SAFETY VIOLATION: LIVE_ORDERS_ENABLED must be 'false' (got {env_live!r})."
             )
 
-    env_live_trading = os.environ.get("LIVE_TRADING_ENABLED", "false").strip().lower()
-    if env_live_trading not in ("false", "0", "no", "off", ""):
-        raise UpstoxSafetyViolationError(
-            f"SAFETY VIOLATION: LIVE_TRADING_ENABLED must be 'false' (got {env_live_trading!r})."
-        )
+    if live_trading_enabled is not None:
+        if live_trading_enabled:
+            raise UpstoxSafetyViolationError(
+                "SAFETY VIOLATION: LIVE_TRADING_ENABLED must be False. Live trading is prohibited."
+            )
+    else:
+        env_live_trading = os.environ.get("LIVE_TRADING_ENABLED", "false").strip().lower()
+        if env_live_trading not in ("false", "0", "no", "off", ""):
+            raise UpstoxSafetyViolationError(
+                f"SAFETY VIOLATION: LIVE_TRADING_ENABLED must be 'false' (got {env_live_trading!r})."
+            )
 
-    env_read_only = os.environ.get("READ_ONLY_MODE", "true").strip().lower()
-    if env_read_only not in ("true", "1", "yes", "on", ""):
-        raise UpstoxSafetyViolationError(
-            f"SAFETY VIOLATION: READ_ONLY_MODE must be 'true' (got {env_read_only!r})."
-        )
+    if read_only_mode is not None:
+        if not read_only_mode:
+            raise UpstoxSafetyViolationError(
+                "SAFETY VIOLATION: READ_ONLY_MODE must be True. Write access is prohibited."
+            )
+    else:
+        env_read_only = os.environ.get("READ_ONLY_MODE", "true").strip().lower()
+        if env_read_only not in ("true", "1", "yes", "on", ""):
+            raise UpstoxSafetyViolationError(
+                f"SAFETY VIOLATION: READ_ONLY_MODE must be 'true' (got {env_read_only!r})."
+            )
 
 
 def _validate_and_decode_path(raw_path: str) -> str:

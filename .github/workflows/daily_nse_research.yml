@@ -110,3 +110,4 @@ jobs:
             data/predictions/
             data/backtests/
             docs/data/
+          retention-days: 30

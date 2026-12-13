@@ -15,6 +15,7 @@ SAFETY_SENSITIVE_PREFIXES: tuple[str, ...] = (
     "trader/risk/",
     "trader/portfolio/",
     "trader/audit_sentinel/",
+    "trader/autonomous_auditor/",
     "scripts/audit_order_routing_security.py",
     ".github/workflows/",
 )

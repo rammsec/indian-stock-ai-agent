@@ -38,3 +38,4 @@ jobs:
           path: |
             data/lab/weekly_research_status.json
             data/lab/history/
+          retention-days: 30

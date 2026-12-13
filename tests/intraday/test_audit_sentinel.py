@@ -294,10 +294,11 @@ def test_17_scheduled_and_pr_workflows_exist_and_configured_safely() -> None:
 
 def test_18_controlled_mutation_pr_blocks_critical_regression(tmp_path: Path) -> None:
     mutated = _clone_minimal_safety_repo(tmp_path)
-    # Introduce critical regression: reintroduce wildcard .upstox.com host check
+    # Introduce critical regression: reintroduce executable wildcard .upstox.com host check
     safety_file = mutated / "trader/data/upstox/safety.py"
     safety_file.write_text(
-        safety_file.read_text(encoding="utf-8") + '\n# regression: host.endswith(".upstox.com")\n',
+        safety_file.read_text(encoding="utf-8")
+        + '\ndef _mutated_wildcard_check(host: str) -> bool:\n    return host.endswith(".upstox.com")\n',
         encoding="utf-8",
     )
     cfg = SentinelConfig(
@@ -407,3 +408,242 @@ def test_21_data_quality_check_blocks_missing_fixture_and_reports_failing_sessio
     assert rep_fail.overall_status == CheckStatus.FAIL
     assert rep_fail.exit_code == EXIT_FAIL
     assert any("2026-11-20" in f.evidence and "TCS" in f.evidence for f in dq_fail.findings)
+
+
+def test_22_aud001_git_diff_all_states_and_fail_closed_pr_mode(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import subprocess
+    from trader.audit_sentinel import GitDiffStatus
+    from trader.audit_sentinel import runner as runner_mod
+
+    # 1. Genuine empty diff (HEAD vs HEAD) -> SUCCESS_EMPTY_DIFF (not blocked)
+    empty_res = runner_mod._git_changed_files(REPO_ROOT, "HEAD")
+    assert empty_res.status == GitDiffStatus.SUCCESS_EMPTY_DIFF
+    assert empty_res.is_blocked is False
+    assert empty_res.changed_files == ()
+
+    # 2. Invalid base ref (nonexistent, empty, flag-like) -> BLOCKED_INVALID_BASE
+    for bad_base in ("", "   ", "--exec=evil", "refs/heads/does_not_exist_999999"):
+        res = runner_mod._git_changed_files(REPO_ROOT, bad_base)
+        assert res.status == GitDiffStatus.BLOCKED_INVALID_BASE
+        assert res.is_blocked is True
+
+    # 3. Missing HEAD (non-git directory) -> BLOCKED_MISSING_HEAD
+    non_git = tmp_path / "not_a_repo"
+    non_git.mkdir()
+    missing_head = runner_mod._git_changed_files(non_git, "origin/main")
+    assert missing_head.status == GitDiffStatus.BLOCKED_MISSING_HEAD
+    assert missing_head.is_blocked is True
+
+    # 4. PR mode on invalid base ref fails closed with EXIT_BLOCKED (2)
+    pr_blocked = run_sentinel(
+        SentinelConfig(
+            repo_root=REPO_ROOT,
+            mode=AuditMode.PR,
+            base_ref="refs/heads/does_not_exist_999999",
+            output_dir=tmp_path / "pr_blocked",
+        ),
+        checks_executor=lambda _c: [CheckResult("C1", "ok", CheckStatus.PASS, True)],
+        write_output=True,
+    )
+    assert pr_blocked.overall_status == CheckStatus.BLOCKED
+    assert pr_blocked.exit_code == EXIT_BLOCKED
+    assert pr_blocked.test_results["git_diff"]["status"] == "BLOCKED_INVALID_BASE"
+
+    # 5. Non-zero git diff exit code & malformed NUL output -> BLOCKED_DIFF_FAILURE
+    real_run = runner_mod._run_git_cmd
+
+    def _fake_nonzero_diff(repo_root: Path, args: list[str], *, timeout_seconds: float = 15.0):
+        if args and args[0] == "diff":
+            return 128, "", "fatal: bad revision", None
+        return real_run(repo_root, args, timeout_seconds=timeout_seconds)
+
+    monkeypatch.setattr(runner_mod, "_run_git_cmd", _fake_nonzero_diff)
+    diff_fail = runner_mod._git_changed_files(REPO_ROOT, "HEAD")
+    assert diff_fail.status == GitDiffStatus.BLOCKED_DIFF_FAILURE
+    assert diff_fail.is_blocked is True
+
+    def _fake_nul_diff(repo_root: Path, args: list[str], *, timeout_seconds: float = 15.0):
+        if args and args[0] == "diff":
+            return 0, "bad\x00file.py\n", "", None
+        return real_run(repo_root, args, timeout_seconds=timeout_seconds)
+
+    monkeypatch.setattr(runner_mod, "_run_git_cmd", _fake_nul_diff)
+    nul_fail = runner_mod._git_changed_files(REPO_ROOT, "HEAD")
+    assert nul_fail.status == GitDiffStatus.BLOCKED_DIFF_FAILURE
+
+    # 6. Git executable unavailable / timeout -> BLOCKED_GIT_EXECUTION
+    monkeypatch.setattr(runner_mod, "_run_git_cmd", real_run)
+    monkeypatch.setattr(
+        subprocess,
+        "run",
+        lambda *_a, **_k: (_ for _ in ()).throw(subprocess.TimeoutExpired(cmd=["git"], timeout=1.0)),
+    )
+    timeout_res = runner_mod._git_changed_files(REPO_ROOT, "HEAD")
+    assert timeout_res.status == GitDiffStatus.BLOCKED_GIT_EXECUTION
+    assert timeout_res.is_blocked is True
+
+    monkeypatch.setattr(
+        subprocess,
+        "run",
+        lambda *_a, **_k: (_ for _ in ()).throw(FileNotFoundError("git")),
+    )
+    missing_git = runner_mod._git_changed_files(REPO_ROOT, "HEAD")
+    assert missing_git.status == GitDiffStatus.BLOCKED_GIT_EXECUTION
+
+
+def test_23_aud002_regression_coverage_rejects_commented_and_uncollected_tests(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import trader.audit_sentinel.checks as checks_mod
+
+    # 1. Commented-out `def test_...` must NOT satisfy AST check
+    fake_repo = tmp_path / "repo_comment"
+    tfile = fake_repo / "tests/intraday/test_comment_only.py"
+    tfile.parent.mkdir(parents=True)
+    tfile.write_text("# def test_commented_out():\n#     assert True\n", encoding="utf-8")
+
+    rule = HistoricalRegressionRule(
+        rule_id="SENT-COMMENT",
+        title="Commented test should fail",
+        severity=Severity.HIGH,
+        failure_condition="commented",
+        expected_result="fails",
+        test_file="tests/intraday/test_comment_only.py",
+        test_name="test_commented_out",
+    )
+    monkeypatch.setattr(checks_mod, "HISTORICAL_REGRESSION_CATALOGUE", (rule,))
+    status, findings, _, _ = checks_mod._check_regression_test_coverage(
+        SentinelConfig(repo_root=fake_repo, mode=AuditMode.LOCAL)
+    )
+    assert status == CheckStatus.FAIL
+    assert any(f.rule_id == "SENT-COMMENT" for f in findings)
+
+    # 2. Function present in AST inside `if False:` is NOT collected by pytest -> FAIL (uncollected)
+    fake_repo2 = tmp_path / "repo_uncollected"
+    tfile2 = fake_repo2 / "tests/intraday/test_uncollected.py"
+    tfile2.parent.mkdir(parents=True)
+    tfile2.write_text(
+        "def test_other_collected():\n    assert True\n\n"
+        "if False:\n    def test_hidden_uncollected():\n        assert True\n",
+        encoding="utf-8",
+    )
+    rule2 = HistoricalRegressionRule(
+        rule_id="SENT-UNCOLLECTED",
+        title="Uncollected test must fail",
+        severity=Severity.CRITICAL,
+        failure_condition="hidden inside if False",
+        expected_result="fails collection check",
+        test_file="tests/intraday/test_uncollected.py",
+        test_name="test_hidden_uncollected",
+    )
+    monkeypatch.setattr(checks_mod, "HISTORICAL_REGRESSION_CATALOGUE", (rule2,))
+    status2, findings2, _, ev2 = checks_mod._check_regression_test_coverage(
+        SentinelConfig(repo_root=fake_repo2, mode=AuditMode.LOCAL)
+    )
+    assert status2 == CheckStatus.FAIL
+    assert ev2["collection_executed"] is True
+    assert "tests/intraday/test_uncollected.py::test_hidden_uncollected" in ev2["uncollected_catalogue_nodes"]
+    assert any(f.rule_name == "uncollected_historical_regression_test" for f in findings2)
+
+
+def test_24_aud003_runtime_read_only_mode_false_fails_closed_everywhere(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from datetime import date
+    from trader.data.tick_recorder import assert_read_only_recorder_config
+    from trader.data.upstox.safety import UpstoxSafetyViolationError, assert_upstox_paper_only
+    from trader.portfolio.ledger import IntradayPaperPortfolio
+    from trader.risk.engine import DeterministicRiskEngine
+    from trader.timing.autonomous_session_controller import AutonomousLongOnlySessionController
+    from trader.timing.live_paper_runner import assert_paper_only_live_runner
+
+    monkeypatch.setenv("READ_ONLY_MODE", "false")
+
+    with pytest.raises(RuntimeError, match="READ_ONLY_MODE"):
+        assert_read_only_recorder_config()
+    with pytest.raises(RuntimeError, match="READ_ONLY_MODE"):
+        assert_paper_only_live_runner()
+    with pytest.raises(UpstoxSafetyViolationError, match="READ_ONLY_MODE"):
+        assert_upstox_paper_only()
+
+    ctrl = AutonomousLongOnlySessionController(
+        session_date=date(2026, 12, 14),
+        provider="upstox",
+        output_dir=tmp_path / "ckpts",
+        symbols=("RELIANCE",),
+    )
+    pf = ctrl.run_preflight(
+        risk_engine=DeterministicRiskEngine(),
+        portfolio=IntradayPaperPortfolio(initial_capital=50000.0),
+        credentials_present=True,
+    )
+    assert pf.passed is False
+    assert "PREFLIGHT_FAILED:live_trading_disabled" in pf.failure_reasons
+
+    rep = run_sentinel(
+        SentinelConfig(repo_root=REPO_ROOT, mode=AuditMode.LOCAL, output_dir=tmp_path / "ro_out"),
+        write_output=False,
+    )
+    assert rep.overall_status == CheckStatus.FAIL
+    assert any(f.rule_name == "unsafe_env_read_only_mode" for f in rep.findings)
+
+
+def test_25_aud004_runtime_behavioral_probes_run_on_active_repo(tmp_path: Path) -> None:
+    rep = run_sentinel(
+        SentinelConfig(repo_root=REPO_ROOT, mode=AuditMode.LOCAL, output_dir=tmp_path / "probes"),
+        write_output=False,
+    )
+    assert rep.overall_status == CheckStatus.PASS
+    by_name = {c.check_name: c for c in rep.check_results}
+    for cname in (
+        "reconciliation_schema_check",
+        "checkpoint_integrity_check",
+        "paper_mode_invariant_check",
+        "transport_security_check",
+    ):
+        probes = by_name[cname].evidence.get("runtime_probes", {})
+        assert len(probes) >= 4, f"Expected runtime probes in {cname}"
+        assert all(probes.values()), f"Runtime probe failed in {cname}: {probes}"
+
+
+def test_26_aud005_workflow_integrity_catches_unsafe_workflows(tmp_path: Path) -> None:
+    import trader.audit_sentinel.checks as checks_mod
+
+    wf_dir = tmp_path / ".github/workflows"
+    wf_dir.mkdir(parents=True)
+    (wf_dir / "unsafe.yml").write_text(
+        "\n".join(
+            [
+                "name: Unsafe Workflow",
+                "on:",
+                "  pull_request:",
+                "  pull_request_target:",
+                "permissions:",
+                "  contents: write",
+                "env:",
+                "  READ_ONLY_MODE: 'false'",
+                "jobs:",
+                "  bad:",
+                "    runs-on: ubuntu-latest",
+                "    steps:",
+                "      - run: echo ${{ secrets.UPSTOX_API_KEY }}",
+                "      - run: gh pr merge --auto 43",
+                "      - run: git push origin main",
+                "      - uses: actions/upload-artifact@v4",
+                "        with:",
+                "          name: out",
+                "          path: artifacts/",
+            ]
+        )
+        + "\n",
+        encoding="utf-8",
+    )
+    status, findings, _, _ = checks_mod._check_workflow_integrity(
+        SentinelConfig(repo_root=tmp_path, mode=AuditMode.LOCAL)
+    )
+    assert status == CheckStatus.FAIL
+    rule_ids = {f.rule_id for f in findings}
+    for expected_id in ("SENT-WF-001", "SENT-WF-002", "SENT-WF-003", "SENT-WF-004", "SENT-WF-005", "SENT-WF-006", "SENT-WF-007"):
+        assert expected_id in rule_ids, f"Missing expected workflow rule {expected_id}; got {rule_ids}"

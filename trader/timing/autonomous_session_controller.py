@@ -771,8 +771,10 @@ class AutonomousLongOnlySessionController:
         try:
             from trader.timing.live_paper_runner import (
                 LIVE_TRADING_ENABLED as RUNNER_LIVE_TRADING_ENABLED,
+                assert_paper_only_live_runner,
             )
 
+            assert_paper_only_live_runner()
             runner_live_disabled = RUNNER_LIVE_TRADING_ENABLED is False
         except Exception:
             runner_live_disabled = False
