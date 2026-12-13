@@ -209,13 +209,39 @@ def test_lab_dashboard_files_and_json_contract():
 
 
 def test_phase8_data_quality_analytics_and_slippage_sensitivity():
-    """Verify Phase 8 data-quality analytics and 5/10/20 bps slippage sensitivity."""
-    from trader.lab.data_service import compute_data_quality_analytics
+    """Verify Phase 8 data-quality analytics (deterministic fixture + real-data invariants) and 5/10/20 bps slippage sensitivity."""
+    from tests.intraday.test_data_quality_regression import build_fixture_candle_loader
+    from trader.lab.data_service import compute_data_quality_analytics, get_available_historical_dates
 
+    # 1. Exact deterministic verification against committed 5m fixture (zero external yfinance dependency)
+    spec, fixture_loader = build_fixture_candle_loader()
+    dq_det = compute_data_quality_analytics(
+        symbols=tuple(spec["universe"]),
+        min_bars_for_research=int(spec["provenance"]["min_bars_for_research"]),
+        candle_loader=fixture_loader,
+    )
+    exp = spec["expected_summary"]
+    assert dq_det["total_available_days"] == exp["total_available_days"]
+    assert dq_det["fully_ready_sessions"] == exp["fully_ready_sessions"]
+    assert dq_det["partial_sessions"] == exp["partial_sessions"]
+    assert dq_det["unavailable_sessions"] == exp["unavailable_sessions"]
+    assert dq_det["research_eligible_sessions"] == exp["research_eligible_sessions"]
+    assert len(dq_det["coverage_by_stock"]) == 5
+
+    # 2. Structural invariant & parity verification on the live/cached historical universe
+    # (Live yfinance rolling-60d feed began returning complete 75/75 bars on 2026-12-07..11,
+    # so fully_ready_sessions depends on the active rolling window and must be verified by exact parity.)
+    avail_real = get_available_historical_dates(max_dates=90)
     dq = compute_data_quality_analytics(min_bars_for_research=70)
     assert dq["total_available_days"] >= 30
     assert dq["research_eligible_sessions"] >= 30
-    assert dq["fully_ready_sessions"] == 0  # Honest: 4 stocks miss 1-2 closing bars in yfinance
+    assert dq["fully_ready_sessions"] == sum(1 for d in avail_real if d.date_status == "FULLY_READY")
+    assert dq["partial_sessions"] == sum(1 for d in avail_real if d.date_status == "PARTIAL")
+    assert dq["unavailable_sessions"] == sum(1 for d in avail_real if d.date_status == "UNAVAILABLE")
+    assert (
+        dq["fully_ready_sessions"] + dq["partial_sessions"] + dq["unavailable_sessions"]
+        == dq["total_available_days"]
+    )
     assert len(dq["coverage_by_stock"]) == 5
 
     eng = HistoricalLabReplayEngine()

@@ -42,6 +42,7 @@ from .proto_decoder import UpstoxProtobufDecodeError, decode_feed_response_bytes
 from .safety import (
     LIVE_ORDERS_ENABLED,
     TRADING_MODE,
+    UpstoxSafetyViolationError,
     assert_read_only_upstox_url,
     assert_upstox_paper_only,
     get_structured_logger,
@@ -345,31 +346,32 @@ class UpstoxMarketDataCollector:
         self._instrument_keys, self._key_to_symbol = self._resolve_keys(symbols)
         self.metrics.subscribed_instrument_keys = list(self._instrument_keys)
 
-        attempt = 0
+        backoff_attempt = 0
         try:
             while not self._stop_requested:
+                assert_upstox_paper_only()
                 if self._has_exceeded_limits():
                     break
 
-                attempt += 1
+                backoff_attempt += 1
                 self.metrics.connect_attempts += 1
-                if attempt > 1:
+                if self.metrics.connect_attempts > 1:
                     self.metrics.reconnect_count += 1
                     self.metrics.connection_status = "RECONNECTING"
                     self.aggregator.mark_reconnect_gap(self._now_fn().astimezone(IST_TZ))
 
                 try:
                     ws_uri = self.auth_client.authorize_market_data_feed_v3()
-                except UpstoxTokenExpiredError as exc:
+                except (UpstoxTokenExpiredError, UpstoxSafetyViolationError) as exc:
                     self.metrics.errors.append(str(exc))
                     self.metrics.connection_status = "DISCONNECTED"
                     raise
                 except Exception as exc:
                     self.metrics.errors.append(f"authorize_error:{type(exc).__name__}")
-                    if self._should_abort_reconnect(attempt):
+                    if self._should_abort_reconnect():
                         raise
                     delay = compute_backoff_delay(
-                        attempt,
+                        backoff_attempt,
                         initial_seconds=self.config.initial_backoff_seconds,
                         max_seconds=self.config.max_backoff_seconds,
                         multiplier=self.config.backoff_multiplier,
@@ -378,7 +380,7 @@ class UpstoxMarketDataCollector:
                         self.logger,
                         logging.WARNING,
                         "upstox_ws_reconnect_backoff",
-                        attempt=attempt,
+                        attempt=self.metrics.connect_attempts,
                         delay_seconds=round(delay, 2),
                         reason=type(exc).__name__,
                     )
@@ -398,14 +400,13 @@ class UpstoxMarketDataCollector:
                             self.logger,
                             logging.INFO,
                             "upstox_ws_connected",
-                            attempt=attempt,
+                            attempt=self.metrics.connect_attempts,
                             symbols=list(self._key_to_symbol.values()),
                         )
 
                         await self.subscribe(self._instrument_keys, mode=self.config.mode)
-                        # Reset backoff attempt counter once connected & subscribed
-                        consecutive_failures = 0
-                        attempt = 1  # Next disconnect will be treated as reconnect #1
+                        # Reset exponential backoff on healthy connect, while preserving total reconnect_count
+                        backoff_attempt = 0
 
                         while not self._stop_requested and not self._has_exceeded_limits():
                             try:
@@ -435,7 +436,7 @@ class UpstoxMarketDataCollector:
                         # Clean exit from inner loop (stop or limit reached)
                         break
 
-                except UpstoxTokenExpiredError:
+                except (UpstoxTokenExpiredError, UpstoxSafetyViolationError):
                     raise
                 except asyncio.CancelledError:
                     self._stop_requested = True
@@ -449,14 +450,14 @@ class UpstoxMarketDataCollector:
                         logging.WARNING,
                         "upstox_ws_disconnected",
                         error_type=type(exc).__name__,
-                        attempt=attempt,
+                        attempt=self.metrics.connect_attempts,
                     )
                     if self._stop_requested or self._has_exceeded_limits():
                         break
-                    if self._should_abort_reconnect(attempt):
+                    if self._should_abort_reconnect():
                         break
                     delay = compute_backoff_delay(
-                        attempt,
+                        max(1, backoff_attempt),
                         initial_seconds=self.config.initial_backoff_seconds,
                         max_seconds=self.config.max_backoff_seconds,
                         multiplier=self.config.backoff_multiplier,
@@ -491,8 +492,11 @@ class UpstoxMarketDataCollector:
                 return True
         return False
 
-    def _should_abort_reconnect(self, attempt: int) -> bool:
-        if self.config.max_reconnect_attempts > 0 and attempt >= self.config.max_reconnect_attempts:
+    def _should_abort_reconnect(self) -> bool:
+        if (
+            self.config.max_reconnect_attempts > 0
+            and self.metrics.connect_attempts >= self.config.max_reconnect_attempts
+        ):
             return True
         return False
 

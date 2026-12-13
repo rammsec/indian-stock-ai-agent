@@ -47,17 +47,25 @@ from .proto_decoder import (
     encode_feed_response_dict,
 )
 from .safety import (
+    ALLOWED_UPSTOX_WSS_HOSTS,
+    ALLOWED_WSS_EXACT_PATHS,
+    ALLOWED_WSS_HOST_PATHS,
     LIVE_ORDERS_ENABLED,
     LIVE_TRADING_ENABLED,
     READ_ONLY_MODE,
     TRADING_MODE,
     UpstoxSafetyViolationError,
+    assert_read_only_upstox_request,
     assert_read_only_upstox_url,
     assert_upstox_paper_only,
     redact_sensitive_text,
+    validated_upstox_http_get,
 )
 
 __all__ = [
+    "ALLOWED_UPSTOX_WSS_HOSTS",
+    "ALLOWED_WSS_EXACT_PATHS",
+    "ALLOWED_WSS_HOST_PATHS",
     "BHARATALPHA_INITIAL_UNIVERSE",
     "ConnectionStatusLiteral",
     "DEFAULT_UPSTOX_TIMEFRAMES",
@@ -92,6 +100,7 @@ __all__ = [
     "UpstoxSafetyViolationError",
     "UpstoxSubscriptionMode",
     "UpstoxTokenExpiredError",
+    "assert_read_only_upstox_request",
     "assert_read_only_upstox_url",
     "assert_upstox_paper_only",
     "build_subscription_payload",
@@ -101,4 +110,5 @@ __all__ = [
     "normalize_feed_response",
     "parse_upstox_instruments_payload",
     "redact_sensitive_text",
+    "validated_upstox_http_get",
 ]

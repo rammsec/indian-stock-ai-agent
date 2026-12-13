@@ -664,7 +664,7 @@ def test_websocket_collector_reconnect_backoff_and_subscription() -> None:
         return 200, {
             "status": "success",
             "data": {
-                "authorized_redirect_uri": f"wss://wsfeeder-api.upstox.com/feeds?requestId={authorize_calls}&code=c{authorize_calls}"
+                "authorized_redirect_uri": f"wss://wsfeeder-api.upstox.com/market-data-feeder/v3/upstox-developer-api/feeds?requestId={authorize_calls}&code=c{authorize_calls}"
             },
         }
 
@@ -761,7 +761,7 @@ def test_upstox_adapter_integration_with_live_paper_runner_and_agents(tmp_path: 
             return 200, {"status": "success", "data": {"user_id": "U1", "exchanges": ["NSE"]}}
         return 200, {
             "status": "success",
-            "data": {"authorized_redirect_uri": "wss://wsfeeder-api.upstox.com/feeds?code=xyz"},
+            "data": {"authorized_redirect_uri": "wss://wsfeeder-api.upstox.com/market-data-feeder/v3/upstox-developer-api/feeds?code=xyz"},
         }
 
     # Generate 3 minutes of mock Upstox V3 protobuf ticks for RELIANCE
