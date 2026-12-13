@@ -185,3 +185,84 @@ def test_write_and_sync_status_pushes_to_orphan_telemetry_branch_without_dirtyin
     hist_raw = _git(remote_repo, "show", "telemetry/yoga7i-status:status/history/2026-12-14.jsonl")
     hist_lines = [json.loads(line) for line in hist_raw.splitlines() if line.strip()]
     assert [h["phase"] for h in hist_lines] == ["STARTING", "RUNNING"]
+
+
+def test_local_only_status_reports_and_ps1_four_safety_invariants(tmp_path: Path, monkeypatch) -> None:
+    """Verify local status reports write atomically without GitHub, redact secrets, and PS1 sets all 4 flags."""
+    from scripts.publish_soak_status import main as status_main
+
+    secret_val = "upstox_secret_local_status_998877"
+    monkeypatch.setenv("UPSTOX_ACCESS_TOKEN", secret_val)
+
+    soak_root = tmp_path / "forward_soak"
+    session_dir = soak_root / "2026-12-14"
+    session_dir.mkdir(parents=True)
+    (session_dir / "live_paper_state.json").write_text(
+        json.dumps(
+            {
+                "session_date": "2026-12-14",
+                "session_status": "RUNNING",
+                "ticks_accepted": 42,
+                "bars_1m_evaluated": 5,
+                "trade_count": 1,
+                "final_risk_state": "ACTIVE",
+            }
+        ),
+        encoding="utf-8",
+    )
+    ml_model = tmp_path / "setup_scorer_1m.json"
+    ml_model.write_text('{"version": 1}\n', encoding="utf-8")
+
+    rc = status_main(
+        [
+            "--session-date",
+            "2026-12-14",
+            "--phase",
+            "RUNNING",
+            "--soak-root",
+            str(soak_root),
+            "--session-dir",
+            str(session_dir),
+            "--ml-model",
+            str(ml_model),
+            "--note",
+            f"Bearer {secret_val}",
+            "--local-only",
+        ]
+    )
+    assert rc == 0
+
+    status_dir = session_dir / "status"
+    latest_json = status_dir / "LATEST_STATUS.json"
+    latest_md = status_dir / "LATEST_STATUS.md"
+    monitor_log = status_dir / "monitor.log"
+    assert latest_json.exists()
+    assert latest_md.exists()
+    assert monitor_log.exists()
+    assert len(list(status_dir.glob("status_*_IST.json"))) == 1
+    assert len(list(status_dir.glob("status_*_IST.md"))) == 1
+
+    # Zero secret leakage in any local report
+    for p in (latest_json, latest_md, monitor_log):
+        text = p.read_text(encoding="utf-8")
+        assert secret_val not in text
+
+    data = json.loads(latest_json.read_text(encoding="utf-8"))
+    rt = data["runtime_health"]
+    assert rt["fresh_ticks_received"] is True
+    assert rt["ticks_accepted"] == 42
+    assert rt["bars_1m_evaluated"] == 5
+    assert rt["ml_model_status"] == "LOADED_FILE_VERIFIED"
+
+    # Verify Windows wrapper explicitly enforces all four safety env vars and local-only fallback
+    ps1_text = (Path(__file__).resolve().parents[2] / "scripts/windows/run_bharatalpha_soak.ps1").read_text(
+        encoding="utf-8"
+    )
+    for required_env in (
+        'SetEnvironmentVariable("TRADING_MODE", "PAPER"',
+        'SetEnvironmentVariable("LIVE_ORDERS_ENABLED", "false"',
+        'SetEnvironmentVariable("LIVE_TRADING_ENABLED", "false"',
+        'SetEnvironmentVariable("READ_ONLY_MODE", "true"',
+        "--local-only",
+    ):
+        assert required_env in ps1_text

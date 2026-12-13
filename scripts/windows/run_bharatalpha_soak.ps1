@@ -104,9 +104,11 @@ if ([string]::IsNullOrWhiteSpace($PythonExe)) {
     }
 }
 
-# Enforce paper-only / read-only environment invariants in this process
+# Enforce all four paper-only / read-only environment invariants in this process
 [Environment]::SetEnvironmentVariable("TRADING_MODE", "PAPER", "Process")
 [Environment]::SetEnvironmentVariable("LIVE_ORDERS_ENABLED", "false", "Process")
+[Environment]::SetEnvironmentVariable("LIVE_TRADING_ENABLED", "false", "Process")
+[Environment]::SetEnvironmentVariable("READ_ONLY_MODE", "true", "Process")
 
 $script:CurrentLogFile = $null
 $script:HeartbeatProc = $null
@@ -176,7 +178,6 @@ function Publish-SoakStatus {
         [Nullable[int]]$ExitCode = $null,
         [string]$Note = ""
     )
-    if (-not $EnableGitStatusSync) { return }
     if (-not (Test-Path -LiteralPath $script:StatusScript)) { return }
     if ([string]::IsNullOrWhiteSpace($script:IstDate)) { return }
 
@@ -194,10 +195,16 @@ function Publish-SoakStatus {
             "--capital", ([string]$Capital),
             "--soak-root", $SoakRoot,
             "--pid", ([string]$PID),
-            "--push",
             "--best-effort"
         )
+        if ($EnableGitStatusSync) {
+            $statusArgs += "--push"
+        }
+        else {
+            $statusArgs += "--local-only"
+        }
         if ($script:SessionDir) { $statusArgs += @("--session-dir", $script:SessionDir) }
+        if (-not [string]::IsNullOrWhiteSpace($MlModel)) { $statusArgs += @("--ml-model", $MlModel) }
         if ($script:CurrentLogFile) { $statusArgs += @("--log-file", $script:CurrentLogFile) }
         if ($script:PreflightJsonPath -and (Test-Path -LiteralPath $script:PreflightJsonPath)) {
             $statusArgs += @("--preflight-json", $script:PreflightJsonPath)
@@ -209,15 +216,15 @@ function Publish-SoakStatus {
         if ($DryRun) { $statusArgs += "--dry-run" }
 
         $out = @(& $PythonExe @statusArgs 2>&1 | ForEach-Object { [string]$_ })
-        Write-SoakLog ("Git telemetry sync [$Phase -> $TelemetryBranch]: " + ($out -join " ")) "STATUS"
+        $modeLabel = if ($EnableGitStatusSync) { "local+$TelemetryBranch" } else { "local-only" }
+        Write-SoakLog ("Status report [$Phase -> $modeLabel]: " + ($out -join " ")) "STATUS"
     }
     catch {
-        Write-SoakLog "Git telemetry sync warning [$Phase]: $($_.Exception.Message)" "WARN"
+        Write-SoakLog "Status report warning [$Phase]: $($_.Exception.Message)" "WARN"
     }
 }
 
 function Start-SoakStatusHeartbeat {
-    if (-not $EnableGitStatusSync) { return }
     if ($StatusIntervalMinutes -le 0) { return }
     if (-not (Test-Path -LiteralPath $script:StatusScript)) { return }
 
@@ -240,10 +247,18 @@ function Start-SoakStatusHeartbeat {
             "--pid", ([string]$PID),
             "--watch-pid", ([string]$PID),
             "--loop-seconds", ([string]$loopSeconds),
-            "--note", "`"Periodic $StatusIntervalMinutes-minute heartbeat`"",
-            "--push",
+            "--note", "`"Periodic $StatusIntervalMinutes-minute local status heartbeat`"",
             "--best-effort"
         )
+        if ($EnableGitStatusSync) {
+            $argList += "--push"
+        }
+        else {
+            $argList += "--local-only"
+        }
+        if (-not [string]::IsNullOrWhiteSpace($MlModel)) {
+            $argList += @("--ml-model", "`"$MlModel`"")
+        }
         if ($script:PreflightJsonPath) {
             $argList += @("--preflight-json", "`"$($script:PreflightJsonPath)`"")
         }
@@ -253,10 +268,11 @@ function Start-SoakStatusHeartbeat {
         if ($ObservationOnly) { $argList += "--observation-only" }
 
         $script:HeartbeatProc = Start-Process -FilePath $PythonExe -ArgumentList ($argList -join " ") -NoNewWindow -PassThru
-        Write-SoakLog "Started background Git status heartbeat every $StatusIntervalMinutes min (PID=$($script:HeartbeatProc.Id), branch=$TelemetryBranch)." "STATUS"
+        $modeLabel = if ($EnableGitStatusSync) { "local+$TelemetryBranch" } else { "local-only" }
+        Write-SoakLog "Started background $StatusIntervalMinutes-min status monitor (PID=$($script:HeartbeatProc.Id), mode=$modeLabel)." "STATUS"
     }
     catch {
-        Write-SoakLog "Failed to start background Git status heartbeat: $($_.Exception.Message)" "WARN"
+        Write-SoakLog "Failed to start background status monitor: $($_.Exception.Message)" "WARN"
     }
 }
 
@@ -505,7 +521,7 @@ print(json.dumps({
 }
 finally {
     Stop-SoakStatusHeartbeat
-    if ($EnableGitStatusSync -and -not $script:TerminalStatusPublished -and $script:SessionDir) {
+    if (-not $script:TerminalStatusPublished -and $script:SessionDir) {
         Publish-SoakStatus -Phase "FAILED" -ExitCode 1 -Note "Wrapper exited unexpectedly before terminal status"
     }
     if ($sleepAcquired) {

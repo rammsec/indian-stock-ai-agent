@@ -85,3 +85,80 @@ def test_post_session_learning_ingests_trades_computes_ml_brier_and_alignment(tm
     digest2 = run_post_session_learning(soak_dir=soak_dir, predictions_path=preds_file)
     assert digest2["ledger_newly_recorded_predictions"] == 0
     assert digest2["ledger_newly_recorded_outcomes"] == 0
+
+
+def test_ledger_tuple_insertion_flag_handles_duplicates_idempotently(tmp_path: Path, monkeypatch) -> None:
+    """Explicitly verify `(record, False)` tuple returns are counted as duplicate skips, never truthy inserts."""
+    import sys
+    import types
+    from datetime import datetime
+    from trader.config import IST_TZ
+    from scripts.run_post_session_learning import _is_inserted_result, _record_to_council_ledger
+
+    assert _is_inserted_result(("rec", True)) is True
+    assert _is_inserted_result(("rec", False)) is False
+    assert _is_inserted_result(True) is True
+    assert _is_inserted_result(False) is False
+
+    seen_preds: set[str] = set()
+    seen_outs: set[str] = set()
+
+    class _FakeLedger:
+        def __init__(self, _dir: Path) -> None:
+            pass
+
+        def record_prediction(self, rec):
+            pid = rec.prediction_id
+            if pid in seen_preds:
+                return (rec, False)
+            seen_preds.add(pid)
+            return (rec, True)
+
+        def record_outcome(self, rec):
+            oid = rec.outcome_id
+            if oid in seen_outs:
+                return (rec, False)
+            seen_outs.add(oid)
+            return (rec, True)
+
+    fake_pkg = types.ModuleType("backend.council")
+    fake_pkg.__path__ = []  # type: ignore[attr-defined]
+    fake_ledger_mod = types.ModuleType("backend.council.ledger")
+    fake_ledger_mod.UnifiedPerformanceLedger = _FakeLedger  # type: ignore[attr-defined]
+
+    class _Rec:
+        def __init__(self, **kw):
+            self.__dict__.update(kw)
+
+    fake_schemas_mod = types.ModuleType("backend.council.schemas")
+    fake_schemas_mod.AgentPredictionRecord = _Rec  # type: ignore[attr-defined]
+    fake_schemas_mod.AgentOutcomeRecord = _Rec  # type: ignore[attr-defined]
+    fake_schemas_mod.make_prediction_id = lambda a, v, s, ts, h: f"p:{a}:{s}:{ts.isoformat()}"  # type: ignore[attr-defined]
+    fake_schemas_mod.make_outcome_id = lambda pid, h: f"o:{pid}:{h}"  # type: ignore[attr-defined]
+
+    monkeypatch.setitem(sys.modules, "backend.council", fake_pkg)
+    monkeypatch.setitem(sys.modules, "backend.council.ledger", fake_ledger_mod)
+    monkeypatch.setitem(sys.modules, "backend.council.schemas", fake_schemas_mod)
+
+    entry = {
+        "symbol": "RELIANCE",
+        "entry_ts": datetime(2026, 12, 14, 9, 45, tzinfo=IST_TZ),
+        "exit_ts": datetime(2026, 12, 14, 10, 30, tzinfo=IST_TZ),
+        "entry_px": 1300.0,
+        "exit_px": 1315.0,
+        "net_pnl": 138.0,
+        "ml_prob_f": 0.72,
+        "side": "LONG",
+        "profile": "ORB_BREAKOUT",
+        "provider": "upstox_v3",
+        "session_date": "2026-12-14",
+        "exit_reason": "TARGET_HIT",
+    }
+
+    # First run inserts 1 prediction + 1 outcome, 0 duplicates
+    p1, o1, dp1, do1 = _record_to_council_ledger(tmp_path / "ledger", [entry])
+    assert (p1, o1, dp1, do1) == (1, 1, 0, 0)
+
+    # Second run returns `(rec, False)` tuples -> MUST count 0 new inserts and 1 duplicate skip each!
+    p2, o2, dp2, do2 = _record_to_council_ledger(tmp_path / "ledger", [entry])
+    assert (p2, o2, dp2, do2) == (0, 0, 1, 1)

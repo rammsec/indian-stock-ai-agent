@@ -238,8 +238,9 @@ def build_status_payload(
     heartbeat_seq: int = 0,
     note: str = "",
     started_at_ist: str | None = None,
+    ml_model_path: Path | None = None,
 ) -> dict[str, Any]:
-    """Construct a redacted, AI-readable status dictionary."""
+    """Construct a redacted, AI-readable status dictionary with distinct health states."""
     now_ist = datetime.now(IST_TZ)
     now_local = datetime.now().astimezone()
 
@@ -247,7 +248,32 @@ def build_status_payload(
     post_eval_raw = (
         _safe_load_json(soak_root / "forward_evaluation_report.json") if soak_root else None
     )
+    learning_digest_raw = (
+        _safe_load_json(soak_root / "learning_digest.json") if soak_root else None
+    )
     preflight_raw = _safe_load_json(preflight_json_path)
+    live_summary = _extract_live_state_summary(live_state_raw)
+    session_artifacts = _summarize_session_dir(session_dir)
+
+    ticks_accepted = int((live_summary or {}).get("ticks_accepted") or 0)
+    bars_1m = int((live_summary or {}).get("bars_1m_evaluated") or 0)
+    pid_alive = _is_pid_alive(pid) if pid else False
+    ml_status = (
+        "LOADED_FILE_VERIFIED"
+        if (ml_model_path is not None and ml_model_path.exists() and ml_model_path.is_file())
+        else ("MISSING_FILE" if ml_model_path is not None else "NOT_CONFIGURED")
+    )
+    runtime_health: dict[str, Any] = {
+        "runner_process_alive": pid_alive,
+        "live_state_present": live_summary is not None,
+        "fresh_ticks_received": ticks_accepted > 0,
+        "ticks_accepted": ticks_accepted,
+        "bars_1m_evaluated": bars_1m,
+        "ml_model_status": ml_status,
+        "ml_model_path": str(ml_model_path) if ml_model_path else None,
+        "shadow_council_status": "DEFERRED_TO_P1_POST_MONDAY",
+        "post_session_learning_status": "COMPLETED" if learning_digest_raw else "PENDING_POST_SESSION",
+    }
 
     payload: dict[str, Any] = {
         "schema_version": SCHEMA_VERSION,
@@ -273,10 +299,22 @@ def build_status_payload(
         "wrapper_pid": pid,
         "exit_code": exit_code,
         "note": note,
+        "runtime_health": runtime_health,
         "preflight": preflight_raw,
-        "session_artifacts": _summarize_session_dir(session_dir),
-        "live_paper_state": _extract_live_state_summary(live_state_raw),
+        "session_artifacts": session_artifacts,
+        "live_paper_state": live_summary,
         "post_eval_summary": _extract_post_eval_summary(post_eval_raw),
+        "learning_digest_summary": (
+            {
+                "total_live_paper_trades": learning_digest_raw.get("total_live_paper_trades"),
+                "brier_score": (learning_digest_raw.get("ml_scorer_live_calibration") or {}).get("brier_score"),
+                "ready_for_recalibration": (learning_digest_raw.get("ml_scorer_live_calibration") or {}).get(
+                    "ready_for_walkforward_recalibration"
+                ),
+            }
+            if isinstance(learning_digest_raw, dict)
+            else None
+        ),
         "recent_log_tail": _read_log_tail(log_file, max_lines=25),
     }
     return redact_recursive(payload)
@@ -308,6 +346,24 @@ def render_status_markdown(payload: dict[str, Any]) -> str:
     ]
     if payload.get("note"):
         lines.append(f"| **Note** | {payload['note']} |")
+
+    rt_health = payload.get("runtime_health")
+    if isinstance(rt_health, dict):
+        lines.extend(["", "## Runtime Health Breakdown", ""])
+        lines.append("| Dimension | State |")
+        lines.append("| :--- | :--- |")
+        for key in (
+            "runner_process_alive",
+            "live_state_present",
+            "fresh_ticks_received",
+            "ticks_accepted",
+            "bars_1m_evaluated",
+            "ml_model_status",
+            "shadow_council_status",
+            "post_session_learning_status",
+        ):
+            if key in rt_health:
+                lines.append(f"| `{key}` | `{rt_health[key]}` |")
 
     preflight = payload.get("preflight")
     if isinstance(preflight, dict):
@@ -579,6 +635,50 @@ def write_and_sync_status(
         }
 
 
+def write_local_status_reports(payload: dict[str, Any], local_status_dir: Path) -> dict[str, str]:
+    """Atomically write redacted local 30-minute status reports independent of Git/GitHub."""
+    local_status_dir.mkdir(parents=True, exist_ok=True)
+    safe_payload = redact_recursive(payload)
+    json_text = json.dumps(safe_payload, indent=2) + "\n"
+    md_text = redact_text(render_status_markdown(safe_payload))
+
+    ts_slug = datetime.now(IST_TZ).strftime("%Y%m%d_%H%M%S_IST")
+    latest_json = local_status_dir / "LATEST_STATUS.json"
+    latest_md = local_status_dir / "LATEST_STATUS.md"
+    ts_json = local_status_dir / f"status_{ts_slug}.json"
+    ts_md = local_status_dir / f"status_{ts_slug}.md"
+    monitor_log = local_status_dir / "monitor.log"
+
+    def _atomic_write(target: Path, text: str) -> None:
+        tmp = target.parent / f".{target.name}.{os.getpid()}.tmp"
+        tmp.write_text(text, encoding="utf-8")
+        os.replace(tmp, target)
+
+    _atomic_write(latest_json, json_text)
+    _atomic_write(latest_md, md_text)
+    _atomic_write(ts_json, json_text)
+    _atomic_write(ts_md, md_text)
+
+    rt = safe_payload.get("runtime_health") or {}
+    log_line = (
+        f"[{safe_payload.get('updated_at_ist')}] phase={safe_payload.get('phase')} "
+        f"seq={safe_payload.get('heartbeat_seq')} pid_alive={rt.get('runner_process_alive')} "
+        f"ticks={rt.get('ticks_accepted')} bars_1m={rt.get('bars_1m_evaluated')} "
+        f"ml={rt.get('ml_model_status')} note={safe_payload.get('note')}\n"
+    )
+    with monitor_log.open("a", encoding="utf-8") as fh:
+        fh.write(redact_text(log_line))
+
+    return {
+        "local_status_dir": str(local_status_dir),
+        "latest_json": str(latest_json),
+        "latest_md": str(latest_md),
+        "timestamped_json": str(ts_json),
+        "timestamped_md": str(ts_md),
+        "monitor_log": str(monitor_log),
+    }
+
+
 def _default_worktree_dir() -> Path:
     local_app_data = os.environ.get("LOCALAPPDATA")
     if local_app_data:
@@ -588,7 +688,7 @@ def _default_worktree_dir() -> Path:
 
 def build_cli_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
-        description="Publish redacted BharatAlpha job status heartbeats to a dedicated Git telemetry branch."
+        description="Publish redacted BharatAlpha job status heartbeats locally and optionally to a Git telemetry branch."
     )
     parser.add_argument("--repo-root", type=Path, default=ROOT)
     parser.add_argument("--worktree-dir", type=Path, default=None)
@@ -603,6 +703,8 @@ def build_cli_parser() -> argparse.ArgumentParser:
     parser.add_argument("--capital", type=float, default=50000.0)
     parser.add_argument("--soak-root", type=Path, default=None)
     parser.add_argument("--session-dir", type=Path, default=None)
+    parser.add_argument("--local-status-dir", type=Path, default=None)
+    parser.add_argument("--ml-model", type=Path, default=None)
     parser.add_argument("--log-file", type=Path, default=None)
     parser.add_argument("--preflight-json", type=Path, default=None)
     parser.add_argument("--pid", type=int, default=None)
@@ -611,6 +713,7 @@ def build_cli_parser() -> argparse.ArgumentParser:
     parser.add_argument("--note", type=str, default="")
     parser.add_argument("--observation-only", action="store_true")
     parser.add_argument("--dry-run", action="store_true")
+    parser.add_argument("--local-only", action="store_true", help="Write local status reports only (skip Git worktree sync)")
     parser.add_argument("--push", action="store_true", help="Push commit to remote telemetry branch")
     parser.add_argument(
         "--loop-seconds",
@@ -639,6 +742,7 @@ def main(argv: list[str] | None = None) -> int:
     worktree_dir = args.worktree_dir or _default_worktree_dir()
     symbols = [s.strip().upper() for s in re.split(r"[,\s]+", args.symbols) if s.strip()]
     started_at_ist = args.started_at_ist or datetime.now(IST_TZ).isoformat()
+    local_status_dir = args.local_status_dir or (args.session_dir / "status" if args.session_dir else None)
 
     stop_requested = False
 
@@ -670,7 +774,20 @@ def main(argv: list[str] | None = None) -> int:
             heartbeat_seq=seq,
             note=args.note,
             started_at_ist=started_at_ist,
+            ml_model_path=args.ml_model,
         )
+        local_written: dict[str, str] | None = None
+        if local_status_dir is not None:
+            try:
+                local_written = write_local_status_reports(payload, local_status_dir)
+            except Exception as exc:
+                safe_err = redact_text(f"{type(exc).__name__}: {exc}")
+                print(json.dumps({"status": "LOCAL_WRITE_WARNING", "error": safe_err}), file=sys.stderr)
+
+        if args.local_only:
+            print(json.dumps({"status": "OK_LOCAL_ONLY", "phase": payload["phase"], "local": local_written}))
+            return 0
+
         try:
             result = write_and_sync_status(
                 payload=payload,
@@ -681,11 +798,16 @@ def main(argv: list[str] | None = None) -> int:
                 push=args.push,
                 soak_root=args.soak_root,
             )
+            if local_written is not None:
+                result["local"] = local_written
             print(json.dumps(result))
             return 0
         except Exception as exc:
             safe_err = redact_text(f"{type(exc).__name__}: {exc}")
-            print(json.dumps({"status": "WARNING", "error": safe_err}), file=sys.stderr)
+            print(
+                json.dumps({"status": "WARNING", "error": safe_err, "local": local_written}),
+                file=sys.stderr,
+            )
             return 0 if args.best_effort else 1
 
     if args.loop_seconds <= 0:
