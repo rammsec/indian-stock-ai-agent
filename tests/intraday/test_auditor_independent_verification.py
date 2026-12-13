@@ -63,6 +63,7 @@ def test_independent_verifier_marks_remediation_failed_if_evidence_blocked_or_fa
 def test_independent_verifier_executes_targeted_pytest_and_verifies_applied_fix() -> None:
     cfg = AuditorConfig(
         repo_root=REPO_ROOT,
+        base_ref="HEAD",
         run_sentinel_tests=False,
         require_test_evidence=False,
         run_full_pytest=False,

@@ -252,6 +252,7 @@ def test_14_pr_mode_identifies_changed_safety_sensitive_files(tmp_path: Path) ->
             "trader/data/upstox/safety.py",
             "trader/timing/live_paper_runner.py",
         ),
+        allow_test_override=True,
     )
     report = run_sentinel(cfg, write_output=True)
     assert report.mode == "pr"
@@ -306,6 +307,7 @@ def test_18_controlled_mutation_pr_blocks_critical_regression(tmp_path: Path) ->
         mode=AuditMode.PR,
         output_dir=tmp_path / "mut_pr_out",
         changed_files_override=("trader/data/upstox/safety.py",),
+        allow_test_override=True,
     )
     report = run_sentinel(cfg, write_output=True)
     assert report.overall_status == CheckStatus.FAIL
