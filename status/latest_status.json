@@ -1,14 +1,14 @@
 {
   "schema_version": "bharatalpha_soak_status_v1",
-  "updated_at_ist": "2026-12-14T10:40:42.350554+05:30",
-  "updated_at_local": "2026-12-14T16:10:42.350695+11:00",
+  "updated_at_ist": "2026-12-14T11:10:48.019438+05:30",
+  "updated_at_local": "2026-12-14T16:40:48.019481+11:00",
   "started_at_ist": "2026-12-14T09:10:14.526411+05:30",
   "host": "DESKTOP-SUDH6GV",
   "os": "Windows 11",
   "job_name": "BharatAlpha-ForwardPaperSoak-LongOnly",
   "session_date": "2026-12-14",
   "phase": "RUNNING",
-  "heartbeat_seq": 3,
+  "heartbeat_seq": 4,
   "trading_mode": "PAPER",
   "live_orders_enabled": false,
   "live_trading_enabled": false,
@@ -42,9 +42,9 @@
   "preflight": null,
   "session_artifacts": {
     "exists": true,
-    "file_count": 19,
+    "file_count": 21,
     "parquet_files": 0,
-    "latest_mtime_ist": "2026-12-14T10:40:00.048711+05:30"
+    "latest_mtime_ist": "2026-12-14T11:10:00.764494+05:30"
   },
   "live_paper_state": null,
   "post_eval_summary": null,
