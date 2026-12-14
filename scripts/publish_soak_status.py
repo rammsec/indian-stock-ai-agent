@@ -316,6 +316,52 @@ def build_status_payload(
                 pass
 
     active_agent_count = sum(1 for v in ai_shadow_summary["agents"].values() if v.get("status") == "ACTIVE")
+
+    ops_summary: dict[str, Any] = {
+        "operating_mode": "NORMAL",
+        "recovery_attempts": 0,
+        "inactivity_reviews": 0,
+        "latest_inactivity_classification": None,
+        "counterfactual_count": 0,
+    }
+    if session_dir is not None:
+        inc_path = session_dir / "ops_incidents.jsonl"
+        if inc_path.exists():
+            try:
+                inc_lines = [json.loads(l) for l in inc_path.read_text(encoding="utf-8", errors="replace").splitlines() if l.strip()]
+                ops_summary["recovery_attempts"] = len(inc_lines)
+                if inc_lines:
+                    ops_summary["operating_mode"] = inc_lines[-1].get("operating_mode", "NORMAL")
+            except Exception:
+                pass
+        inact_path = session_dir / "inactivity_reviews.jsonl"
+        if inact_path.exists():
+            try:
+                inact_lines = [json.loads(l) for l in inact_path.read_text(encoding="utf-8", errors="replace").splitlines() if l.strip()]
+                ops_summary["inactivity_reviews"] = len(inact_lines)
+                if inact_lines:
+                    ops_summary["latest_inactivity_classification"] = inact_lines[-1].get("classification")
+            except Exception:
+                pass
+        cf_path = session_dir / "counterfactual_recommendations.jsonl"
+        if cf_path.exists():
+            try:
+                ops_summary["counterfactual_count"] = sum(
+                    1 for l in cf_path.read_text(encoding="utf-8", errors="replace").splitlines() if l.strip()
+                )
+            except Exception:
+                pass
+
+    telemetry_fresh = False
+    if isinstance(checkpoint_raw, dict) and checkpoint_raw.get("saved_at_ist"):
+        try:
+            saved_dt = datetime.fromisoformat(str(checkpoint_raw["saved_at_ist"]))
+            telemetry_fresh = (now_ist - saved_dt.astimezone(IST_TZ)).total_seconds() <= 600.0
+        except Exception:
+            telemetry_fresh = False
+    elif live_summary is not None:
+        telemetry_fresh = True
+
     pid_alive = _is_pid_alive(pid) if pid else False
     ml_status = (
         "LOADED_FILE_VERIFIED"
@@ -325,14 +371,17 @@ def build_status_payload(
     runtime_health: dict[str, Any] = {
         "runner_process_alive": pid_alive,
         "live_state_present": (live_summary is not None) or (checkpoint_raw is not None),
+        "telemetry_fresh": telemetry_fresh,
         "fresh_ticks_received": ticks_accepted > 0,
         "ticks_accepted": ticks_accepted,
         "bars_1m_evaluated": bars_1m,
+        "actual_paper_entries": int((live_summary or checkpoint_raw or {}).get("trade_count") or 0),
         "checkpoint_stage": (checkpoint_raw or {}).get("stage") if isinstance(checkpoint_raw, dict) else None,
         "ml_model_status": ml_status,
         "ml_model_path": str(ml_model_path) if ml_model_path else None,
         "shadow_council_status": f"ACTIVE_SHADOW ({active_agent_count} agents)" if active_agent_count > 0 else "IDLE_SHADOW",
         "shadow_ai_summary": ai_shadow_summary,
+        "ops_supervisor_summary": ops_summary,
         "post_session_learning_status": "COMPLETED" if learning_digest_raw else "PENDING_POST_SESSION",
     }
 
