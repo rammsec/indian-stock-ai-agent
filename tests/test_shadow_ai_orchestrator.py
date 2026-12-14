@@ -1,0 +1,295 @@
+"""Comprehensive tests for real multi-agent shadow intelligence, isolation, and parity."""
+
+from __future__ import annotations
+
+import json
+import os
+import time
+from datetime import datetime, timedelta
+from pathlib import Path
+
+import pandas as pd
+
+from scripts.publish_soak_status import build_status_payload
+from trader.agents.bear_agent import BearAgent
+from trader.agents.bull_agent import BullAgent
+from trader.agents.research_cache_agent import ResearchCacheAgent
+from trader.config import IST_TZ
+from trader.timing.central_directional_agent import CentralDirectionalAgent
+from trader.timing.shadow_ai_orchestrator import ShadowAIOrchestrator
+
+SYMBOLS = ("RELIANCE", "TCS", "ITC", "TATAELXSI", "BIRLACABLE")
+
+
+def _make_1m_df(end_ts: datetime, n: int = 30, trend: float = 0.5) -> pd.DataFrame:
+    rows = []
+    px = 1000.0
+    for i in range(n):
+        ts = end_ts - timedelta(minutes=(n - 1 - i))
+        rows.append(
+            {
+                "timestamp": ts,
+                "open": px,
+                "high": px + 2.0,
+                "low": px - 1.0,
+                "close": px + trend,
+                "volume": 5000.0,
+            }
+        )
+        px += trend
+    return pd.DataFrame(rows)
+
+
+# A. Independent Bull & Bear Agent Tests
+def test_bull_and_bear_agents_independent_and_honest() -> None:
+    ts = datetime(2026, 12, 14, 14, 35, 0, tzinfo=IST_TZ)
+    bull = BullAgent()
+    bear = BearAgent()
+
+    bull_snap = {
+        "candle_bias": "BULLISH",
+        "technical_bias": "BULLISH",
+        "microstructure_feasibility": "PASS",
+        "supertrend_direction": "BULLISH",
+        "orb_state": "ORB_BREAKOUT_UP",
+        "vwap_stretch": "NORMAL",
+        "rsi_14": 62.0,
+        "adx_14": 25.0,
+    }
+    b_res = bull.evaluate(symbol="RELIANCE", timestamp_ist=ts, snapshot=bull_snap)
+    s_res = bear.evaluate(symbol="RELIANCE", timestamp_ist=ts, snapshot=bull_snap)
+    assert b_res.recommendation == "BULLISH"
+    assert s_res.recommendation == "NEUTRAL"
+    assert b_res.analytical_basis == "RULE_BASED_ANALYTICAL"
+    assert s_res.analytical_basis == "RULE_BASED_ANALYTICAL"
+    assert len(b_res.supporting_evidence) >= 3
+    assert len(s_res.contradictory_evidence) >= 3
+
+    # Missing data degrades honestly
+    missing_snap = {"candle_bias": None, "technical_bias": None, "microstructure_feasibility": None}
+    b_miss = bull.evaluate(symbol="TCS", timestamp_ist=ts, snapshot=missing_snap)
+    assert b_miss.data_quality == "DEGRADED"
+    assert b_miss.recommendation == "NEUTRAL"
+    assert len(b_miss.missing_inputs) >= 3
+
+
+# B. CentralDirectionalAgent.evaluate_intraday Tests
+def test_central_directional_agent_intraday_scenarios() -> None:
+    ts = datetime(2026, 12, 14, 14, 35, 0, tzinfo=IST_TZ)
+    cda = CentralDirectionalAgent()
+    bull = BullAgent()
+    bear = BearAgent()
+
+    bull_snap = {
+        "candle_bias": "BULLISH",
+        "technical_bias": "BULLISH",
+        "microstructure_feasibility": "PASS",
+        "supertrend_direction": "BULLISH",
+        "orb_state": "ORB_BREAKOUT_UP",
+        "rsi_14": 62.0,
+        "adx_14": 25.0,
+    }
+    bear_snap = {
+        "candle_bias": "BEARISH",
+        "technical_bias": "BEARISH",
+        "microstructure_feasibility": "PASS",
+        "supertrend_direction": "BEARISH",
+        "orb_state": "ORB_BREAKOUT_DOWN",
+        "rsi_14": 36.0,
+        "adx_14": 26.0,
+    }
+    # Bull/Bear disagreement
+    res_disagree = cda.evaluate_intraday(
+        symbol="ITC",
+        as_of_ist=ts,
+        bull_assessment=bull.evaluate(symbol="ITC", timestamp_ist=ts, snapshot=bull_snap),
+        bear_assessment=bear.evaluate(symbol="ITC", timestamp_ist=ts, snapshot=bear_snap),
+    )
+    assert any("simultaneously active" in d for d in res_disagree["disagreements"])
+    assert "candle_timing_agent" in res_disagree["missing_inputs"]
+
+    # Stale input fails closed to NEUTRAL
+    stale_bull = bull.evaluate(symbol="ITC", timestamp_ist=ts - timedelta(minutes=20), snapshot=bull_snap)
+    res_stale = cda.evaluate_intraday(symbol="ITC", as_of_ist=ts, bull_assessment=stale_bull)
+    assert res_stale["data_quality"] == "STALE"
+    assert res_stale["recommendation"] == "NEUTRAL"
+
+    # Future timestamp fails closed with INVALID_TIMESTAMPS
+    future_bull = bull.evaluate(symbol="ITC", timestamp_ist=ts + timedelta(minutes=5), snapshot=bull_snap)
+    res_future = cda.evaluate_intraday(symbol="ITC", as_of_ist=ts, bull_assessment=future_bull)
+    assert res_future["data_quality"] == "INVALID_TIMESTAMPS"
+    assert res_future["recommendation"] == "NEUTRAL"
+
+
+# D. ResearchCacheAgent Tests
+def test_research_cache_agent_valid_missing_stale_invalid(tmp_path: Path) -> None:
+    now = datetime(2026, 12, 14, 14, 35, 0, tzinfo=IST_TZ)
+
+    # Missing
+    empty_dir = tmp_path / "empty"
+    empty_dir.mkdir()
+    r_miss = ResearchCacheAgent(search_dirs=[empty_dir]).evaluate(symbols=SYMBOLS, as_of_ist=now)
+    assert r_miss.status == "NO_RESEARCH_DATA"
+
+    # Invalid JSON
+    bad_dir = tmp_path / "bad"
+    bad_dir.mkdir()
+    (bad_dir / "corrupt.json").write_text("{not valid json", encoding="utf-8")
+    r_bad = ResearchCacheAgent(search_dirs=[bad_dir]).evaluate(symbols=SYMBOLS, as_of_ist=now)
+    assert r_bad.status == "INVALID_ARTEFACT"
+
+    # Valid with partial symbol coverage
+    good_dir = tmp_path / "good"
+    good_dir.mkdir()
+    (good_dir / "weekly.json").write_text(
+        json.dumps({"regime": "BULL_TREND", "symbols": ["RELIANCE", "TCS"], "summary": "Constructive"}),
+        encoding="utf-8",
+    )
+    r_good = ResearchCacheAgent(search_dirs=[good_dir], max_age_hours=168.0).evaluate(symbols=SYMBOLS, as_of_ist=now)
+    assert r_good.status == "VALID_RESEARCH"
+    assert set(r_good.symbols_covered) == {"RELIANCE", "TCS"}
+    assert "ITC" in r_good.missing_symbols
+
+    # Stale
+    old_ts = (now - timedelta(days=10)).timestamp()
+    os.utime(good_dir / "weekly.json", (old_ts, old_ts))
+    r_stale = ResearchCacheAgent(search_dirs=[good_dir], max_age_hours=168.0).evaluate(symbols=SYMBOLS, as_of_ist=now)
+    assert r_stale.status == "STALE_RESEARCH"
+
+
+# C, E, F, G. Full 5-Symbol Orchestration, ML Instrumentation, Isolation & Telemetry
+def test_shadow_orchestrator_all_5_symbols_and_telemetry(tmp_path: Path) -> None:
+    session_dir = tmp_path / "2026-12-14"
+    session_dir.mkdir(parents=True)
+    ts_close = datetime(2026, 12, 14, 14, 35, 0, tzinfo=IST_TZ)
+
+    orch = ShadowAIOrchestrator(
+        session_id="2026-12-14-replay-ORB_BREAKOUT",
+        output_dir=session_dir,
+        symbols=SYMBOLS,
+        research_dirs=[tmp_path / "no_research"],
+        session_segment="historical_replay",
+    )
+    try:
+        # Insufficient history ML test
+        orch.record_ml_score(
+            symbol="RELIANCE",
+            ts_close=ts_close,
+            features={"adx_14": None},
+            win_prob=None,
+            execution_time_ms=0.1,
+            baseline_action="NONE",
+            decision_id="RELIANCE|SHORT_HIST",
+            bars_count=5,
+        )
+        for sym in SYMBOLS:
+            df = _make_1m_df(ts_close, n=30)
+            orch.record_ml_score(
+                symbol=sym,
+                ts_close=ts_close,
+                features={"adx_14": 25.0, "vwap_z_aligned": 0.5, "orb_breakout_aligned": 1.0},
+                win_prob=0.62,
+                execution_time_ms=0.4,
+                baseline_action="NONE",
+                decision_id=f"{sym}|TEST",
+                bars_count=30,
+            )
+            orch.evaluate_1m_bar_shadow(
+                symbol=sym,
+                ts_close=ts_close,
+                df_1m=df,
+                baseline_direction="BULLISH",
+                baseline_action="NONE",
+                overlays_summary={"supertrend_direction": "BULLISH", "orb_state": "ORB_BREAKOUT_UP", "adx_14": 25.0},
+            )
+        summary = orch.get_summary()
+    finally:
+        orch.close()
+
+    assert summary["shadow_only"] is True
+    for expected_agent in (
+        "setup_scorer_1m",
+        "candle_timing_agent",
+        "technical_agent",
+        "microstructure_agent",
+        "bull_agent",
+        "bear_agent",
+        "central_directional_agent",
+        "central_market_council",
+        "research_agent",
+    ):
+        assert expected_agent in summary["agents"], f"Missing agent: {expected_agent}"
+        assert summary["agents"][expected_agent]["invocations"] >= 1
+
+    assert summary["agents"]["bull_agent"]["agent_class"] == "BullAgent"
+    assert summary["agents"]["bear_agent"]["agent_class"] == "BearAgent"
+    assert summary["agents"]["central_directional_agent"]["agent_class"] == "CentralDirectionalAgent"
+    assert summary["agents"]["research_agent"]["agent_class"] == "ResearchCacheAgent"
+    assert summary["latest_research"]["status"] == "NO_RESEARCH_DATA"
+    assert set(summary["latest_council_by_symbol"].keys()) == set(SYMBOLS)
+
+    # Verify market_intel_provenance explicitly tags STATIC_DEFAULT
+    council_lines = [
+        json.loads(l) for l in (session_dir / "council_decisions.jsonl").read_text(encoding="utf-8").splitlines()
+    ]
+    assert len(council_lines) == 5
+    assert council_lines[0]["market_intel_provenance"]["india_vix"] == "STATIC_DEFAULT"
+
+    # Verify publish_soak_status reads session_checkpoint.json + shadow JSONL
+    (session_dir / "session_checkpoint.json").write_text(
+        json.dumps(
+            {
+                "stage": "AUTONOMOUS_ALLOW_LONG",
+                "ticks_observed": 12345,
+                "completed_1m_bars": 500,
+                "trade_count": 0,
+                "cash_inr": 50000.0,
+            }
+        ),
+        encoding="utf-8",
+    )
+    payload = build_status_payload(
+        job_name="TestJob",
+        session_date="2026-12-14",
+        phase="RUNNING",
+        provider="upstox",
+        profile="ORB_BREAKOUT",
+        symbols=list(SYMBOLS),
+        capital_inr=50000.0,
+        soak_root=tmp_path,
+        session_dir=session_dir,
+        log_file=None,
+        preflight_json_path=None,
+        pid=None,
+        exit_code=None,
+        note="test",
+        observation_only=False,
+        dry_run=False,
+        heartbeat_seq=1,
+    )
+    rt = payload["runtime_health"]
+    assert rt["live_state_present"] is True
+    assert rt["fresh_ticks_received"] is True
+    assert rt["ticks_accepted"] == 12345
+    assert rt["bars_1m_evaluated"] == 500
+    assert rt["shadow_council_status"].startswith("ACTIVE_SHADOW")
+    assert len(rt["shadow_ai_summary"]["latest_council"]) == 5
+
+
+# F. Fault & Timeout Isolation Test
+def test_shadow_timeout_and_exception_isolation(tmp_path: Path) -> None:
+    session_dir = tmp_path / "iso"
+    session_dir.mkdir()
+    orch = ShadowAIOrchestrator(
+        session_id="iso-test",
+        output_dir=session_dir,
+        symbols=("RELIANCE",),
+        agent_timeout_sec=0.05,
+    )
+    try:
+        st_to, _, _, err_to = orch._run_bounded(lambda: time.sleep(0.2))
+        st_ex, _, _, err_ex = orch._run_bounded(lambda: 1 / 0)
+        assert st_to == "TIMEOUT" and "TIMEOUT" in (err_to or "")
+        assert st_ex == "ERROR" and "ZeroDivisionError" in (err_ex or "")
+    finally:
+        orch.close()

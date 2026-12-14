@@ -74,6 +74,7 @@ from trader.timing.candle_timing_agent import (
     TimingAssessment,
     TimingDecision,
 )
+from trader.timing.shadow_ai_orchestrator import ShadowAIOrchestrator
 from trader.timing.central_directional_agent import DirectionalBias
 from trader.timing.monitoring_session import evaluate_causal_5m_mtf_trend
 
@@ -418,6 +419,17 @@ class LivePaperTradingRunner:
         )
         self._reconciliation_record_input: dict[str, Any] | Path | None = reconciliation_record
         self._reconciliation_audit_entry: dict[str, Any] | None = None
+        self.shadow_ai: ShadowAIOrchestrator | None = None
+        if self.adapter.provider_name != "offline_replay":
+            try:
+                _sess_id = f"{self._now_fn().date().isoformat()}-{self.adapter.provider_name}-{self.config.strategy_profile}"
+                self.shadow_ai = ShadowAIOrchestrator(
+                    session_id=_sess_id,
+                    output_dir=self.output_dir,
+                    symbols=getattr(self.adapter, "symbols", ()),
+                )
+            except Exception:
+                self.shadow_ai = None
 
         # Mandatory 5-tier governed stack (NO private _open_positions or _equity_inr bypass!)
         self.portfolio = portfolio or IntradayPaperPortfolio(initial_capital=float(self.config.initial_capital_inr))
@@ -1594,7 +1606,22 @@ class LivePaperTradingRunner:
                                         "reward_to_friction": float((target_dist * qty) / rt_cost),
                                         "near_pdhl": 1.0 if overlays.near_key_level else 0.0,
                                     }
+                                    _ml_t0 = time.perf_counter()
                                     ml_prob = float(self.ml_scorer(feat))
+                                    _ml_ms = (time.perf_counter() - _ml_t0) * 1000.0
+                                    if self.shadow_ai is not None:
+                                        try:
+                                            self.shadow_ai.record_ml_score(
+                                                symbol=sym,
+                                                ts_close=ts_close,
+                                                features=feat,
+                                                win_prob=ml_prob,
+                                                execution_time_ms=_ml_ms,
+                                                baseline_action=want_side,
+                                                decision_id=signal_key,
+                                            )
+                                        except Exception:
+                                            pass
                                     if self.config.min_ml_win_prob is not None and ml_prob < self.config.min_ml_win_prob:
                                         allow_entry = False
 
@@ -1636,6 +1663,49 @@ class LivePaperTradingRunner:
                                         self._update_exposure_and_drawdown_metrics()
                                     else:
                                         self._gate_rejections_count += 1
+
+        if self.shadow_ai is not None:
+            try:
+                _base_act = "NONE"
+                if self.ml_scorer is not None and len(df) >= 20:
+                    _s_t0 = time.perf_counter()
+                    _s_feat = {
+                        "side_sign": 1.0 if eff_dir == "BULLISH" else -1.0,
+                        "adx_14": float(overlays.adx_14 or 0.0),
+                        "di_diff_aligned": float((overlays.plus_di_14 or 0.0) - (overlays.minus_di_14 or 0.0)),
+                        "rsi_14_centered": 0.0,
+                        "ema_spread_aligned_bps": 0.0,
+                        "vwap_z_aligned": 0.0,
+                        "atr_pct_bps": float((overlays.atr_14 or 0.0) / max(bar.close, 1e-6) * 10_000.0),
+                        "body_ratio": abs(bar.close - bar.open) / max(bar.high - bar.low, 1e-6),
+                        "mtf_5m_aligned": 1.0 if mtf_5m_trend == eff_dir else 0.0,
+                        "orb_breakout_aligned": 1.0 if overlays.orb_state in ("ORB_BREAKOUT_UP", "ORB_BREAKOUT_DOWN") else 0.0,
+                        "sweep_aligned": 0.0,
+                        "fvg_aligned": 0.0,
+                        "minutes_from_open": float((ts_close.hour - 9) * 60 + (ts_close.minute - 15)),
+                        "reward_to_friction": 0.0,
+                        "near_pdhl": 1.0 if overlays.near_key_level else 0.0,
+                    }
+                    _s_prob = float(self.ml_scorer(_s_feat))
+                    self.shadow_ai.record_ml_score(
+                        symbol=sym,
+                        ts_close=ts_close,
+                        features=_s_feat,
+                        win_prob=_s_prob,
+                        execution_time_ms=(time.perf_counter() - _s_t0) * 1000.0,
+                        baseline_action=_base_act,
+                        decision_id=f"{sym}|{ts_close.isoformat()}|BAR_ML",
+                    )
+                self.shadow_ai.evaluate_1m_bar_shadow(
+                    symbol=sym,
+                    ts_close=ts_close,
+                    df_1m=df,
+                    baseline_direction=eff_dir,
+                    baseline_action=_base_act,
+                    overlays_summary=overlays.to_dict(),
+                )
+            except Exception:
+                pass
 
         if self.session_controller is not None:
             self.session_controller.save_checkpoint(

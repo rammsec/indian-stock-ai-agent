@@ -245,6 +245,7 @@ def build_status_payload(
     now_local = datetime.now().astimezone()
 
     live_state_raw = _safe_load_json(session_dir / "live_paper_state.json") if session_dir else None
+    checkpoint_raw = _safe_load_json(session_dir / "session_checkpoint.json") if session_dir else None
     post_eval_raw = (
         _safe_load_json(soak_root / "forward_evaluation_report.json") if soak_root else None
     )
@@ -255,8 +256,66 @@ def build_status_payload(
     live_summary = _extract_live_state_summary(live_state_raw)
     session_artifacts = _summarize_session_dir(session_dir)
 
-    ticks_accepted = int((live_summary or {}).get("ticks_accepted") or 0)
-    bars_1m = int((live_summary or {}).get("bars_1m_evaluated") or 0)
+    if live_summary is not None:
+        ticks_accepted = int(live_summary.get("ticks_accepted") or 0)
+        bars_1m = int(live_summary.get("bars_1m_evaluated") or 0)
+    elif isinstance(checkpoint_raw, dict):
+        ticks_accepted = int(checkpoint_raw.get("ticks_observed") or 0)
+        bars_1m = int(checkpoint_raw.get("completed_1m_bars") or 0)
+    else:
+        ticks_accepted = 0
+        bars_1m = 0
+
+    ai_shadow_summary: dict[str, Any] = {"agents": {}, "latest_council": {}, "disagreements": 0}
+    if session_dir is not None:
+        inv_path = session_dir / "ai_invocations.jsonl"
+        if inv_path.exists():
+            try:
+                for raw_line in inv_path.read_text(encoding="utf-8", errors="replace").splitlines():
+                    if not raw_line.strip():
+                        continue
+                    ev = json.loads(raw_line)
+                    ag = str(ev.get("agent_name") or "unknown")
+                    st = ai_shadow_summary["agents"].setdefault(
+                        ag, {"invocations": 0, "successes": 0, "errors": 0, "instruments": set(), "last_ist": None}
+                    )
+                    st["invocations"] += 1
+                    if ev.get("status") == "SUCCESS":
+                        st["successes"] += 1
+                    else:
+                        st["errors"] += 1
+                    inst = ev.get("instrument")
+                    if inst and inst != "*":
+                        st["instruments"].add(inst)
+                    st["last_ist"] = ev.get("timestamp_ist")
+                for st in ai_shadow_summary["agents"].values():
+                    st["instruments"] = sorted(st["instruments"])
+                    st["status"] = "ACTIVE" if st["successes"] > 0 else "DEGRADED"
+            except Exception:
+                pass
+        co_path = session_dir / "council_decisions.jsonl"
+        if co_path.exists():
+            try:
+                for raw_line in co_path.read_text(encoding="utf-8", errors="replace").splitlines():
+                    if not raw_line.strip():
+                        continue
+                    rec = json.loads(raw_line)
+                    inst = str(rec.get("instrument") or "")
+                    if inst:
+                        ai_shadow_summary["latest_council"][inst] = {
+                            "central": rec.get("central_recommendation"),
+                            "posture": rec.get("council_posture"),
+                            "bull": rec.get("bull_score"),
+                            "bear": rec.get("bear_score"),
+                            "disagrees": rec.get("disagrees_with_baseline"),
+                            "ts_ist": rec.get("timestamp_ist"),
+                        }
+                    if rec.get("disagrees_with_baseline"):
+                        ai_shadow_summary["disagreements"] += 1
+            except Exception:
+                pass
+
+    active_agent_count = sum(1 for v in ai_shadow_summary["agents"].values() if v.get("status") == "ACTIVE")
     pid_alive = _is_pid_alive(pid) if pid else False
     ml_status = (
         "LOADED_FILE_VERIFIED"
@@ -265,13 +324,15 @@ def build_status_payload(
     )
     runtime_health: dict[str, Any] = {
         "runner_process_alive": pid_alive,
-        "live_state_present": live_summary is not None,
+        "live_state_present": (live_summary is not None) or (checkpoint_raw is not None),
         "fresh_ticks_received": ticks_accepted > 0,
         "ticks_accepted": ticks_accepted,
         "bars_1m_evaluated": bars_1m,
+        "checkpoint_stage": (checkpoint_raw or {}).get("stage") if isinstance(checkpoint_raw, dict) else None,
         "ml_model_status": ml_status,
         "ml_model_path": str(ml_model_path) if ml_model_path else None,
-        "shadow_council_status": "DEFERRED_TO_P1_POST_MONDAY",
+        "shadow_council_status": f"ACTIVE_SHADOW ({active_agent_count} agents)" if active_agent_count > 0 else "IDLE_SHADOW",
+        "shadow_ai_summary": ai_shadow_summary,
         "post_session_learning_status": "COMPLETED" if learning_digest_raw else "PENDING_POST_SESSION",
     }
 

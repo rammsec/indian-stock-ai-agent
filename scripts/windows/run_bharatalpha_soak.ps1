@@ -172,6 +172,31 @@ function Write-SoakLog {
     }
 }
 
+function Invoke-PythonLogged {
+    param(
+        [string[]]$Arguments,
+        [string]$Level = "SESSION"
+    )
+    # In Windows PowerShell 5.1, $ErrorActionPreference='Stop' turns any native stderr line
+    # redirected via 2>&1 (e.g. Python logging) into a terminating NativeCommandError.
+    $prevEap = $ErrorActionPreference
+    $ErrorActionPreference = "Continue"
+    try {
+        & $PythonExe @Arguments 2>&1 | ForEach-Object {
+            if ($_ -is [System.Management.Automation.ErrorRecord]) {
+                Write-SoakLog $_.ToString() $Level
+            }
+            else {
+                Write-SoakLog ([string]$_) $Level
+            }
+        }
+        return $LASTEXITCODE
+    }
+    finally {
+        $ErrorActionPreference = $prevEap
+    }
+}
+
 function Publish-SoakStatus {
     param(
         [string]$Phase,
@@ -418,8 +443,15 @@ print(json.dumps({
     # -----------------------------------------------------------------------
     Write-SoakLog "Running Stage A preflight check (--preflight-only)..."
     $preflightArgs = $baseArgs + @("--preflight-only")
-    $rawPreflightLines = @(& $PythonExe @preflightArgs 2>&1 | ForEach-Object { [string]$_ })
-    $preflightExit = $LASTEXITCODE
+    $prevEap = $ErrorActionPreference
+    $ErrorActionPreference = "Continue"
+    try {
+        $rawPreflightLines = @(& $PythonExe @preflightArgs 2>&1 | ForEach-Object { [string]$_ })
+        $preflightExit = $LASTEXITCODE
+    }
+    finally {
+        $ErrorActionPreference = $prevEap
+    }
     foreach ($line in $rawPreflightLines) {
         Write-SoakLog $line "PREFLIGHT"
     }
@@ -464,8 +496,7 @@ print(json.dumps({
     if ($DryRun) {
         Write-SoakLog "Running --dry-run validation..."
         $dryArgs = $baseArgs + @("--dry-run")
-        & $PythonExe @dryArgs 2>&1 | ForEach-Object { Write-SoakLog ([string]$_) "DRYRUN" }
-        $dryExit = $LASTEXITCODE
+        $dryExit = Invoke-PythonLogged -Arguments $dryArgs -Level "DRYRUN"
         Write-SoakLog "Dry-run finished with exit code $dryExit."
         $dryPhase = if ($dryExit -eq 0) { "DRY_RUN_OK" } else { "DRY_RUN_FAILED" }
         Publish-SoakStatus -Phase $dryPhase -ExitCode $dryExit -Note "Dry-run validation finished"
@@ -487,8 +518,7 @@ print(json.dumps({
         Write-SoakLog "Launching autonomous long-only forward paper session (--autonomous-long-only)..."
         $liveArgs = $baseArgs + @("--autonomous-long-only")
     }
-    & $PythonExe @liveArgs 2>&1 | ForEach-Object { Write-SoakLog ([string]$_) "SESSION" }
-    $sessionExit = $LASTEXITCODE
+    $sessionExit = Invoke-PythonLogged -Arguments $liveArgs -Level "SESSION"
     Write-SoakLog "Live paper session exited with code $sessionExit."
 
     # -----------------------------------------------------------------------
@@ -496,19 +526,14 @@ print(json.dumps({
     # -----------------------------------------------------------------------
     if (-not $SkipPostEval) {
         Write-SoakLog "Running post-session forward evidence evaluator..."
-        & $PythonExe $evalScript --soak-dir $SoakRoot --output-dir $SoakRoot 2>&1 | ForEach-Object {
-            Write-SoakLog ([string]$_) "EVAL"
-        }
-        $evalExit = $LASTEXITCODE
+        $evalExit = Invoke-PythonLogged -Arguments @($evalScript, "--soak-dir", $SoakRoot, "--output-dir", $SoakRoot) -Level "EVAL"
         Write-SoakLog "Post-session evaluator exited with code $evalExit."
 
         $learnScript = Join-Path $RepoRoot "scripts\run_post_session_learning.py"
         if (Test-Path -LiteralPath $learnScript) {
             Write-SoakLog "Running post-session AI/ML learning & outcome ledger update..."
-            & $PythonExe $learnScript --soak-dir $SoakRoot --output-dir $SoakRoot 2>&1 | ForEach-Object {
-                Write-SoakLog ([string]$_) "LEARN"
-            }
-            Write-SoakLog "Post-session AI/ML learning exited with code $LASTEXITCODE."
+            $learnExit = Invoke-PythonLogged -Arguments @($learnScript, "--soak-dir", $SoakRoot, "--output-dir", $SoakRoot) -Level "LEARN"
+            Write-SoakLog "Post-session AI/ML learning exited with code $learnExit."
         }
     }
 

@@ -490,3 +490,141 @@ class CentralDirectionalAgent:
         if not math.isfinite(neutral_conf):
             neutral_conf = 0.0
         return DirectionalBias.NEUTRAL, neutral_conf, rationale
+
+    def evaluate_intraday(
+        self,
+        *,
+        symbol: str,
+        as_of_ist: datetime,
+        candle_assessment: Any | None = None,
+        technical_assessment: Any | None = None,
+        microstructure_assessment: Any | None = None,
+        bull_assessment: Any | None = None,
+        bear_assessment: Any | None = None,
+        market_intel_provenance: dict[str, str] | None = None,
+        max_input_age_seconds: float = 600.0,
+    ) -> dict[str, Any]:
+        """Consolidate real intraday specialist + Bull/Bear outputs (backward-compatible).
+
+        Never fabricates missing specialist responses; detects stale or future timestamps
+        and Bull/Bear disagreement.
+        """
+        now_ist = _ensure_ist(as_of_ist, "as_of_ist")
+        missing_inputs: list[str] = []
+        stale_inputs: list[str] = []
+        conflicting_timestamps: list[str] = []
+        supporting: list[str] = []
+        disagreements: list[str] = []
+
+        def _check_ts(name: str, obj: Any) -> None:
+            ts = getattr(obj, "timestamp_ist", None) or getattr(obj, "as_of_ist", None) or getattr(obj, "timestamp", None)
+            if isinstance(ts, datetime):
+                ts_ist = ts.astimezone(IST_TZ) if ts.tzinfo else ts.replace(tzinfo=IST_TZ)
+                delta = (now_ist - ts_ist).total_seconds()
+                if delta < -5.0:
+                    conflicting_timestamps.append(f"{name}:future_ts({delta:.1f}s)")
+                elif delta > max_input_age_seconds:
+                    stale_inputs.append(f"{name}:stale({delta:.0f}s)")
+
+        for name, obj in (
+            ("candle_timing_agent", candle_assessment),
+            ("technical_agent", technical_assessment),
+            ("microstructure_agent", microstructure_assessment),
+            ("bull_agent", bull_assessment),
+            ("bear_agent", bear_assessment),
+        ):
+            if obj is None:
+                missing_inputs.append(name)
+            else:
+                _check_ts(name, obj)
+
+        # Fail closed on conflicting (future) timestamps
+        if conflicting_timestamps:
+            return {
+                "symbol": symbol,
+                "timestamp_ist": now_ist.isoformat(),
+                "recommendation": DirectionalBias.NEUTRAL.value,
+                "confidence": 0.0,
+                "supporting_evidence": [],
+                "disagreements": disagreements,
+                "missing_inputs": missing_inputs,
+                "stale_inputs": stale_inputs,
+                "conflicting_timestamps": conflicting_timestamps,
+                "data_quality": "INVALID_TIMESTAMPS",
+                "market_intel_provenance": dict(market_intel_provenance or {}),
+            }
+
+        bull_votes = 0.0
+        bear_votes = 0.0
+
+        if candle_assessment is not None:
+            c_bias = str(getattr(getattr(candle_assessment, "candle_bias", None), "value", "NEUTRAL"))
+            if c_bias == "BULLISH":
+                bull_votes += 0.25
+                supporting.append("CandleTimingAgent=BULLISH")
+            elif c_bias == "BEARISH":
+                bear_votes += 0.25
+                supporting.append("CandleTimingAgent=BEARISH")
+
+        if technical_assessment is not None:
+            t_bias = str(getattr(technical_assessment, "setup_bias", "NEUTRAL"))
+            if t_bias == "BULLISH":
+                bull_votes += 0.25
+                supporting.append("TechnicalAnalysisAgent=BULLISH")
+            elif t_bias == "BEARISH":
+                bear_votes += 0.25
+                supporting.append("TechnicalAnalysisAgent=BEARISH")
+
+        bull_rec = getattr(bull_assessment, "recommendation", None) if bull_assessment is not None else None
+        bear_rec = getattr(bear_assessment, "recommendation", None) if bear_assessment is not None else None
+        bull_conf = float(getattr(bull_assessment, "confidence", 0.0)) if bull_assessment is not None else 0.0
+        bear_conf = float(getattr(bear_assessment, "confidence", 0.0)) if bear_assessment is not None else 0.0
+
+        if bull_rec == "BULLISH":
+            bull_votes += 0.25 * max(0.5, bull_conf)
+            supporting.append(f"BullAgent=BULLISH({bull_conf:.2f})")
+        if bear_rec == "BEARISH":
+            bear_votes += 0.25 * max(0.5, bear_conf)
+            supporting.append(f"BearAgent=BEARISH({bear_conf:.2f})")
+
+        if bull_rec == "BULLISH" and bear_rec == "BEARISH":
+            disagreements.append("BullAgent and BearAgent simultaneously active")
+        if bull_votes > 0 and bear_votes > 0:
+            disagreements.append(f"Mixed directional votes (bull={bull_votes:.2f}, bear={bear_votes:.2f})")
+
+        micro_feas = str(getattr(microstructure_assessment, "execution_feasibility", "UNKNOWN")) if microstructure_assessment else None
+        if micro_feas == "REJECT":
+            disagreements.append("MicrostructureAgent=REJECT")
+
+        net = bull_votes - bear_votes
+        if stale_inputs or len(missing_inputs) >= 3 or micro_feas == "REJECT":
+            rec = DirectionalBias.NEUTRAL.value
+            conf = 0.0
+        elif net >= 0.25:
+            rec = DirectionalBias.BULLISH.value
+            conf = min(1.0, round(bull_votes, 4))
+        elif net <= -0.25:
+            rec = DirectionalBias.BEARISH.value
+            conf = min(1.0, round(bear_votes, 4))
+        else:
+            rec = DirectionalBias.NEUTRAL.value
+            conf = round(max(0.0, 0.5 - abs(net)), 4)
+
+        data_quality = (
+            "STALE"
+            if stale_inputs
+            else ("COMPLETE" if not missing_inputs else ("PARTIAL" if len(missing_inputs) <= 2 else "DEGRADED"))
+        )
+        return {
+            "symbol": symbol,
+            "timestamp_ist": now_ist.isoformat(),
+            "recommendation": rec,
+            "confidence": conf,
+            "supporting_evidence": supporting,
+            "disagreements": disagreements,
+            "missing_inputs": missing_inputs,
+            "stale_inputs": stale_inputs,
+            "conflicting_timestamps": conflicting_timestamps,
+            "data_quality": data_quality,
+            "market_intel_provenance": dict(market_intel_provenance or {}),
+        }
