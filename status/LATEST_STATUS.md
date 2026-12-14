@@ -1,4 +1,4 @@
-# BharatAlpha Job Status — `DRY_RUN_OK`
+# BharatAlpha Job Status — `STARTING`
 
 > **Mode**: `TRADING_MODE=PAPER` | `LIVE_ORDERS_ENABLED=false` | `READ_ONLY_MODE=True`
 
@@ -8,17 +8,17 @@
 | :--- | :--- |
 | **Job** | `BharatAlpha-ForwardPaperSoak-LongOnly` |
 | **Host** | `DESKTOP-SUDH6GV` (Windows 11) |
-| **Session Date (IST)** | `2026-12-13` |
-| **Phase** | **`DRY_RUN_OK`** (heartbeat `#0`) |
-| **Updated (IST)** | `2026-12-13T08:58:17.410894+05:30` |
-| **Updated (Local)** | `2026-12-13T14:28:17.410899+11:00` |
-| **Started (IST)** | `2026-12-13T08:58:06.912475+05:30` |
+| **Session Date (IST)** | `2026-12-14` |
+| **Phase** | **`STARTING`** (heartbeat `#0`) |
+| **Updated (IST)** | `2026-12-14T08:50:07.277291+05:30` |
+| **Updated (Local)** | `2026-12-14T14:20:07.277295+11:00` |
+| **Started (IST)** | `2026-12-14T08:50:02.052490+05:30` |
 | **Provider / Profile** | `upstox` / `ORB_BREAKOUT` |
 | **Symbols** | `RELIANCE, TCS, ITC, TATAELXSI, BIRLACABLE` |
 | **Capital (Paper INR)** | `50000.0` |
-| **Flags** | `observation_only=False`, `dry_run=True` |
-| **Wrapper PID / Exit Code** | `28700` / `0` |
-| **Note** | Dry-run validation finished |
+| **Flags** | `observation_only=False`, `dry_run=False` |
+| **Wrapper PID / Exit Code** | `23948` / `None` |
+| **Note** | Wrapper initialized; starting Stage A preflight |
 
 ## Runtime Health Breakdown
 
@@ -35,34 +35,16 @@
 
 ## Session Artifacts
 
-- Directory exists: `True` | Files: `6` | Parquet files: `0` | Latest write (IST): `2026-12-13T08:58:14.288160+05:30`
+- Directory exists: `True` | Files: `0` | Parquet files: `0` | Latest write (IST): `None`
 
 ## Recent Log Tail (Redacted)
 
 ```text
-[2026-12-13 14:28:14 +11:00] [PREFLIGHT]   ]
-[2026-12-13 14:28:14 +11:00] [PREFLIGHT] }
-[2026-12-13 14:28:14 +11:00] [WARN] Stage A preflight: all non-calendar checks PASSED; only nse_trading_day=false on weekend/holiday (2026-12-13). Continuing to --dry-run.
-[2026-12-13 14:28:14 +11:00] [INFO] Running --dry-run validation...
-[2026-12-13 14:28:15 +11:00] [DRYRUN] {
-[2026-12-13 14:28:15 +11:00] [DRYRUN]   "status": "DRY_RUN_OK",
-[2026-12-13 14:28:15 +11:00] [DRYRUN]   "provider": "upstox_v3",
-[2026-12-13 14:28:15 +11:00] [DRYRUN]   "symbols": [
-[2026-12-13 14:28:15 +11:00] [DRYRUN]     "RELIANCE",
-[2026-12-13 14:28:15 +11:00] [DRYRUN]     "TCS",
-[2026-12-13 14:28:15 +11:00] [DRYRUN]     "ITC",
-[2026-12-13 14:28:15 +11:00] [DRYRUN]     "TATAELXSI",
-[2026-12-13 14:28:15 +11:00] [DRYRUN]     "BIRLACABLE"
-[2026-12-13 14:28:15 +11:00] [DRYRUN]   ],
-[2026-12-13 14:28:15 +11:00] [DRYRUN]   "token_map_count": 0,
-[2026-12-13 14:28:15 +11:00] [DRYRUN]   "human_permission": "NO_NEW_ENTRIES",
-[2026-12-13 14:28:15 +11:00] [DRYRUN]   "central_direction": "AUTO",
-[2026-12-13 14:28:15 +11:00] [DRYRUN]   "profile": "ORB_BREAKOUT",
-[2026-12-13 14:28:15 +11:00] [DRYRUN]   "capital_inr": 50000.0,
-[2026-12-13 14:28:15 +11:00] [DRYRUN]   "autonomous_long_only": false,
-[2026-12-13 14:28:15 +11:00] [DRYRUN]   "observation_only": false,
-[2026-12-13 14:28:15 +11:00] [DRYRUN]   "live_trading_enabled": false,
-[2026-12-13 14:28:15 +11:00] [DRYRUN]   "read_only_mode": true
-[2026-12-13 14:28:15 +11:00] [DRYRUN] }
-[2026-12-13 14:28:16 +11:00] [INFO] Dry-run finished with exit code 0.
+﻿[2026-12-14 13:20:02 +11:00] [INFO] BharatAlpha Forward Soak Wrapper started. IST=2026-12-14T07:50:02.926826+05:30 Date=2026-12-14 Provider=upstox Profile=ORB_BREAKOUT ObservationOnly=False
+[2026-12-14 13:20:03 +11:00] [INFO] Reversible sleep guard enabled (SetThreadExecutionState ES_CONTINUOUS | ES_SYSTEM_REQUIRED).
+[2026-12-14 13:20:03 +11:00] [INFO] Current IST time (2026-12-14T07:50:02.926826+05:30) is outside the 08:30-09:25 IST launch window (DST-safe dual-trigger guard). Exiting cleanly.
+[2026-12-14 13:20:03 +11:00] [INFO] Restored normal Windows sleep state (ES_CONTINUOUS).
+[2026-12-14 14:20:02 +11:00] [INFO] BharatAlpha Forward Soak Wrapper started. IST=2026-12-14T08:50:02.052490+05:30 Date=2026-12-14 Provider=upstox Profile=ORB_BREAKOUT ObservationOnly=False
+[2026-12-14 14:20:02 +11:00] [INFO] Reversible sleep guard enabled (SetThreadExecutionState ES_CONTINUOUS | ES_SYSTEM_REQUIRED).
+[2026-12-14 14:20:02 +11:00] [INFO] Loaded encrypted DPAPI broker credentials into process environment (values redacted).
 ```
