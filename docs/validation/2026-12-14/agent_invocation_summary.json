@@ -1,0 +1,197 @@
+{
+  "execution_mode": "OFFLINE_REPLAY",
+  "branch": "feat/real-multi-agent-shadow-intelligence",
+  "base_commit": "2b8f530",
+  "total_replay_seconds": 22.921,
+  "peak_memory_mb": 1.3,
+  "total_invocations": 739,
+  "total_council_decisions": 41,
+  "agents": {
+    "bear_agent": {
+      "agent_class": "BearAgent",
+      "method_called": "evaluate",
+      "invocations": 41,
+      "statuses": {
+        "SUCCESS": 41
+      },
+      "symbols": [
+        "BIRLACABLE",
+        "ITC",
+        "RELIANCE",
+        "TATAELXSI",
+        "TCS"
+      ],
+      "avg_ms": 0.313,
+      "max_ms": 0.834,
+      "recommendations": {
+        "NEUTRAL": 36,
+        "BEARISH": 5
+      }
+    },
+    "bull_agent": {
+      "agent_class": "BullAgent",
+      "method_called": "evaluate",
+      "invocations": 41,
+      "statuses": {
+        "SUCCESS": 41
+      },
+      "symbols": [
+        "BIRLACABLE",
+        "ITC",
+        "RELIANCE",
+        "TATAELXSI",
+        "TCS"
+      ],
+      "avg_ms": 0.491,
+      "max_ms": 3.566,
+      "recommendations": {
+        "NEUTRAL": 32,
+        "BULLISH": 9
+      }
+    },
+    "candle_timing_agent": {
+      "agent_class": "CandleTimingAgent",
+      "method_called": "evaluate",
+      "invocations": 246,
+      "statuses": {
+        "SUCCESS": 246
+      },
+      "symbols": [
+        "BIRLACABLE",
+        "ITC",
+        "RELIANCE",
+        "TATAELXSI",
+        "TCS"
+      ],
+      "avg_ms": 49.363,
+      "max_ms": 197.704,
+      "recommendations": {
+        "REJECT": 20,
+        "NO_TRADE": 35,
+        "WAIT": 85,
+        "CONTRADICT_CENTRAL": 65,
+        "ENTER_NOW": 41
+      }
+    },
+    "central_directional_agent": {
+      "agent_class": "CentralDirectionalAgent",
+      "method_called": "evaluate_intraday",
+      "invocations": 41,
+      "statuses": {
+        "SUCCESS": 41
+      },
+      "symbols": [
+        "BIRLACABLE",
+        "ITC",
+        "RELIANCE",
+        "TATAELXSI",
+        "TCS"
+      ],
+      "avg_ms": 0.781,
+      "max_ms": 1.917,
+      "recommendations": {
+        "BEARISH": 17,
+        "BULLISH": 13,
+        "NEUTRAL": 11
+      }
+    },
+    "central_market_council": {
+      "agent_class": "CentralMarketCouncil",
+      "method_called": "evaluate_council",
+      "invocations": 41,
+      "statuses": {
+        "SUCCESS": 41
+      },
+      "symbols": [
+        "BIRLACABLE",
+        "ITC",
+        "RELIANCE",
+        "TATAELXSI",
+        "TCS"
+      ],
+      "avg_ms": 0.737,
+      "max_ms": 2.697,
+      "recommendations": {
+        "NEUTRAL": 41
+      }
+    },
+    "microstructure_agent": {
+      "agent_class": "MicrostructureAgent",
+      "method_called": "analyze_microstructure",
+      "invocations": 41,
+      "statuses": {
+        "SUCCESS": 41
+      },
+      "symbols": [
+        "BIRLACABLE",
+        "ITC",
+        "RELIANCE",
+        "TATAELXSI",
+        "TCS"
+      ],
+      "avg_ms": 1.393,
+      "max_ms": 36.398,
+      "recommendations": {
+        "PASS": 41
+      }
+    },
+    "research_agent": {
+      "agent_class": "ResearchCacheAgent",
+      "method_called": "evaluate",
+      "invocations": 1,
+      "statuses": {
+        "SUCCESS": 1
+      },
+      "symbols": [
+        "*"
+      ],
+      "avg_ms": 85.006,
+      "max_ms": 85.006,
+      "recommendations": {
+        "STALE_RESEARCH": 1
+      }
+    },
+    "setup_scorer_1m": {
+      "agent_class": "CausalSetupScorerModel",
+      "method_called": "predict_proba",
+      "invocations": 246,
+      "statuses": {
+        "INSUFFICIENT_HISTORY": 95,
+        "SUCCESS": 151
+      },
+      "symbols": [
+        "BIRLACABLE",
+        "ITC",
+        "RELIANCE",
+        "TATAELXSI",
+        "TCS"
+      ],
+      "avg_ms": 0.407,
+      "max_ms": 2.297,
+      "recommendations": {
+        "INSUFFICIENT_HISTORY": 95,
+        "UNFAVORABLE": 151
+      }
+    },
+    "technical_agent": {
+      "agent_class": "TechnicalAnalysisAgent",
+      "method_called": "analyze_candles",
+      "invocations": 41,
+      "statuses": {
+        "SUCCESS": 41
+      },
+      "symbols": [
+        "BIRLACABLE",
+        "ITC",
+        "RELIANCE",
+        "TATAELXSI",
+        "TCS"
+      ],
+      "avg_ms": 73.503,
+      "max_ms": 119.967,
+      "recommendations": {
+        "NEUTRAL": 41
+      }
+    }
+  }
+}

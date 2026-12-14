@@ -184,13 +184,13 @@ function Invoke-PythonLogged {
     try {
         & $PythonExe @Arguments 2>&1 | ForEach-Object {
             if ($_ -is [System.Management.Automation.ErrorRecord]) {
-                Write-SoakLog $_.ToString() $Level
+                $null = Write-SoakLog $_.ToString() $Level
             }
             else {
-                Write-SoakLog ([string]$_) $Level
+                $null = Write-SoakLog ([string]$_) $Level
             }
         }
-        return $LASTEXITCODE
+        return [int]$LASTEXITCODE
     }
     finally {
         $ErrorActionPreference = $prevEap

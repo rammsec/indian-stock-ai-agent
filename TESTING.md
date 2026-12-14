@@ -56,3 +56,19 @@ The independent QA role intentionally injects toxic edge cases to break the engi
 2. **Missing Opening Bar**: Simulates an exchange feed disconnect between 09:15 and 09:45 IST to confirm the agent does not trade on stale data.
 3. **Cross-Exchange Desync**: Injects stale BSE prices with fresh NSE prices to confirm the arbitrage agent detects stale timestamps and rejects the trade.
 4. **LLM Hallucination Injection**: Simulates a mocked LLM response that invents a fictitious support level; verifies that the contract validator catches unmatched numeric claims and flags the report.
+
+---
+
+## 4. Shadow Multi-Agent Intelligence & Causality Tests (`tests/test_shadow_ai_orchestrator.py`)
+
+Run with:
+```bash
+.venv/Scripts/python.exe -m pytest tests/test_shadow_ai_orchestrator.py -v
+```
+
+Coverage includes:
+- Independent `BullAgent` and `BearAgent` evaluation, disagreement, and missing-data degradation.
+- `CentralDirectionalAgent.evaluate_intraday()` handling of Bull/Bear disagreement, missing specialists, stale inputs, and conflicting future timestamps.
+- `ResearchCacheAgent` strict as-of-time causality (`VALID_RESEARCH`, `STALE_RESEARCH`, `NO_RESEARCH_DATA`, `INVALID_ARTEFACT`, future publication/modification rejection, UTC→IST conversion, conflicting pub/mtime rejection).
+- Full 5-symbol `ShadowAIOrchestrator` orchestration, `STATIC_DEFAULT` market-intel provenance tagging, `INSUFFICIENT_HISTORY` ML scoring, and `publish_soak_status.py` checkpoint + shadow rollup.
+- Bounded timeout and exception isolation proving shadow failures never interrupt deterministic paper execution.
