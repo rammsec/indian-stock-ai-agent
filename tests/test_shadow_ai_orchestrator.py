@@ -7,6 +7,7 @@ import os
 import time
 from datetime import datetime, timedelta
 from pathlib import Path
+from zoneinfo import ZoneInfo
 
 import pandas as pd
 
@@ -121,40 +122,100 @@ def test_central_directional_agent_intraday_scenarios() -> None:
     assert res_future["recommendation"] == "NEUTRAL"
 
 
-# D. ResearchCacheAgent Tests
+# D. ResearchCacheAgent Strict As-Of-Time Causality Tests
 def test_research_cache_agent_valid_missing_stale_invalid(tmp_path: Path) -> None:
     now = datetime(2026, 12, 14, 14, 35, 0, tzinfo=IST_TZ)
+    causal_dt = now - timedelta(minutes=10)
+    causal_ts = causal_dt.timestamp()
 
-    # Missing
+    # 1. Missing research artefact
     empty_dir = tmp_path / "empty"
     empty_dir.mkdir()
     r_miss = ResearchCacheAgent(search_dirs=[empty_dir]).evaluate(symbols=SYMBOLS, as_of_ist=now)
     assert r_miss.status == "NO_RESEARCH_DATA"
 
-    # Invalid JSON
+    # 2. Invalid JSON (causal mtime)
     bad_dir = tmp_path / "bad"
     bad_dir.mkdir()
-    (bad_dir / "corrupt.json").write_text("{not valid json", encoding="utf-8")
+    bad_file = bad_dir / "corrupt.json"
+    bad_file.write_text("{not valid json", encoding="utf-8")
+    os.utime(bad_file, (causal_ts, causal_ts))
     r_bad = ResearchCacheAgent(search_dirs=[bad_dir]).evaluate(symbols=SYMBOLS, as_of_ist=now)
     assert r_bad.status == "INVALID_ARTEFACT"
+    assert any("INVALID_JSON" in r["reason"] for r in r_bad.rejected_artefacts)
 
-    # Valid with partial symbol coverage
+    # 3. Missing embedded publication timestamp -> INVALID_ARTEFACT
+    nots_dir = tmp_path / "nots"
+    nots_dir.mkdir()
+    nots_file = nots_dir / "no_ts.json"
+    nots_file.write_text(json.dumps({"regime": "BULL_TREND"}), encoding="utf-8")
+    os.utime(nots_file, (causal_ts, causal_ts))
+    r_nots = ResearchCacheAgent(search_dirs=[nots_dir]).evaluate(symbols=SYMBOLS, as_of_ist=now)
+    assert r_nots.status == "INVALID_ARTEFACT"
+    assert any("MISSING_PUBLICATION_TIMESTAMP" in r["reason"] for r in r_nots.rejected_artefacts)
+
+    # 4. Valid causal research (including UTC->IST timezone-aware comparison)
     good_dir = tmp_path / "good"
     good_dir.mkdir()
-    (good_dir / "weekly.json").write_text(
-        json.dumps({"regime": "BULL_TREND", "symbols": ["RELIANCE", "TCS"], "summary": "Constructive"}),
+    good_file = good_dir / "weekly.json"
+    utc_pub = (now - timedelta(hours=1)).astimezone(ZoneInfo("UTC")).isoformat()
+    good_file.write_text(
+        json.dumps({"published_at": utc_pub, "regime": "BULL_TREND", "symbols": ["RELIANCE", "TCS"]}),
         encoding="utf-8",
     )
+    os.utime(good_file, (causal_ts, causal_ts))
     r_good = ResearchCacheAgent(search_dirs=[good_dir], max_age_hours=168.0).evaluate(symbols=SYMBOLS, as_of_ist=now)
     assert r_good.status == "VALID_RESEARCH"
+    assert r_good.age_hours is not None and 0.9 <= r_good.age_hours <= 1.1
     assert set(r_good.symbols_covered) == {"RELIANCE", "TCS"}
     assert "ITC" in r_good.missing_symbols
 
-    # Stale
+    # 5. Stale research
+    stale_pub = (now - timedelta(days=10)).isoformat()
+    good_file.write_text(json.dumps({"published_at": stale_pub, "regime": "BULL_TREND"}), encoding="utf-8")
     old_ts = (now - timedelta(days=10)).timestamp()
-    os.utime(good_dir / "weekly.json", (old_ts, old_ts))
+    os.utime(good_file, (old_ts, old_ts))
     r_stale = ResearchCacheAgent(search_dirs=[good_dir], max_age_hours=168.0).evaluate(symbols=SYMBOLS, as_of_ist=now)
     assert r_stale.status == "STALE_RESEARCH"
+    assert r_stale.age_hours is not None and r_stale.age_hours > 168.0
+
+    # 6. Research created AFTER evaluation (future publication timestamp)
+    fut_pub_dir = tmp_path / "fut_pub"
+    fut_pub_dir.mkdir()
+    fut_pub_file = fut_pub_dir / "future_pub.json"
+    fut_pub_file.write_text(
+        json.dumps({"published_at": (now + timedelta(hours=2)).isoformat(), "regime": "BULL"}),
+        encoding="utf-8",
+    )
+    os.utime(fut_pub_file, (causal_ts, causal_ts))
+    r_fut_pub = ResearchCacheAgent(search_dirs=[fut_pub_dir]).evaluate(symbols=SYMBOLS, as_of_ist=now)
+    assert r_fut_pub.status == "NO_RESEARCH_DATA"
+    assert any("FUTURE_PUBLICATION_TIME" in r["reason"] for r in r_fut_pub.rejected_artefacts)
+
+    # 7. Research with future modification time
+    fut_mt_dir = tmp_path / "fut_mt"
+    fut_mt_dir.mkdir()
+    fut_mt_file = fut_mt_dir / "future_mt.json"
+    fut_mt_file.write_text(json.dumps({"published_at": causal_dt.isoformat()}), encoding="utf-8")
+    future_ts = (now + timedelta(hours=2)).timestamp()
+    os.utime(fut_mt_file, (future_ts, future_ts))
+    r_fut_mt = ResearchCacheAgent(search_dirs=[fut_mt_dir]).evaluate(symbols=SYMBOLS, as_of_ist=now)
+    assert r_fut_mt.status == "NO_RESEARCH_DATA"
+    assert any("FUTURE_MODIFICATION_TIME" in r["reason"] for r in r_fut_mt.rejected_artefacts)
+
+    # 8. Conflicting creation/publication vs modification timestamps (pub > mtime + 60s)
+    conf_dir = tmp_path / "conflict"
+    conf_dir.mkdir()
+    conf_file = conf_dir / "conflict.json"
+    conf_file.write_text(
+        json.dumps({"published_at": (now - timedelta(minutes=2)).isoformat(), "regime": "BULL"}),
+        encoding="utf-8",
+    )
+    earlier_mtime = (now - timedelta(hours=2)).timestamp()
+    os.utime(conf_file, (earlier_mtime, earlier_mtime))
+    r_conf = ResearchCacheAgent(search_dirs=[conf_dir]).evaluate(symbols=SYMBOLS, as_of_ist=now)
+    assert r_conf.status == "INVALID_ARTEFACT"
+    assert any("CONFLICTING_TIMESTAMPS" in r["reason"] for r in r_conf.rejected_artefacts)
 
 
 # C, E, F, G. Full 5-Symbol Orchestration, ML Instrumentation, Isolation & Telemetry
