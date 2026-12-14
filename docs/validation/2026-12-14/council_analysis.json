@@ -2,15 +2,15 @@
   "execution_mode": "OFFLINE_REPLAY",
   "total_council_decisions": 41,
   "central_recommendations": {
-    "BEARISH": 17,
-    "BULLISH": 13,
-    "NEUTRAL": 11
+    "BEARISH": 18,
+    "BULLISH": 15,
+    "NEUTRAL": 8
   },
   "council_postures": {
     "NEUTRAL": 41
   },
-  "internal_disagreements": 0,
-  "disagreements_vs_baseline": 30,
+  "internal_disagreements": 4,
+  "disagreements_vs_baseline": 33,
   "root_cause_neutral_posture": "CentralMarketCouncil.evaluate_council() requires >=2 net arguments (nifty_trend + bank_nifty_trend + news_intel). When news_intel is None and technical/bank_nifty_trend is SIDEWAYS/NEUTRAL, max net arguments <= 1, yielding MarketPosture.NEUTRAL.",
   "sample_decisions": [
     {
@@ -20,14 +20,14 @@
       "instrument": "RELIANCE",
       "individual_recommendations": {
         "candle_timing_agent": "BEARISH",
-        "technical_agent": "NEUTRAL",
+        "technical_agent": "BEARISH",
         "microstructure_agent": "PASS",
         "bull_agent": "NEUTRAL",
-        "bear_agent": "NEUTRAL",
+        "bear_agent": "BEARISH",
         "central_directional_agent": "BEARISH"
       },
       "bull_confidence": 0.0,
-      "bear_confidence": 0.4,
+      "bear_confidence": 0.65,
       "disagreements": [],
       "missing_agents": [],
       "market_intel_provenance": {
@@ -50,14 +50,14 @@
       "instrument": "RELIANCE",
       "individual_recommendations": {
         "candle_timing_agent": "BULLISH",
-        "technical_agent": "NEUTRAL",
+        "technical_agent": "BULLISH",
         "microstructure_agent": "PASS",
         "bull_agent": "NEUTRAL",
         "bear_agent": "NEUTRAL",
         "central_directional_agent": "BULLISH"
       },
-      "bull_confidence": 0.04,
-      "bear_confidence": 0.17,
+      "bull_confidence": 0.29,
+      "bear_confidence": 0.09,
       "disagreements": [],
       "missing_agents": [],
       "market_intel_provenance": {
@@ -80,15 +80,17 @@
       "instrument": "RELIANCE",
       "individual_recommendations": {
         "candle_timing_agent": "BULLISH",
-        "technical_agent": "NEUTRAL",
+        "technical_agent": "BEARISH",
         "microstructure_agent": "PASS",
-        "bull_agent": "BULLISH",
+        "bull_agent": "NEUTRAL",
         "bear_agent": "NEUTRAL",
-        "central_directional_agent": "BULLISH"
+        "central_directional_agent": "NEUTRAL"
       },
-      "bull_confidence": 0.5,
-      "bear_confidence": 0.0,
-      "disagreements": [],
+      "bull_confidence": 0.42,
+      "bear_confidence": 0.19,
+      "disagreements": [
+        "Mixed directional votes (bull=0.25, bear=0.25)"
+      ],
       "missing_agents": [],
       "market_intel_provenance": {
         "nifty_trend": "MISSING",
@@ -97,10 +99,10 @@
         "fii_dii_bias": "STATIC_DEFAULT"
       },
       "data_quality": "COMPLETE",
-      "central_recommendation": "BULLISH",
+      "central_recommendation": "NEUTRAL",
       "council_posture": "NEUTRAL",
       "baseline_action": "NONE",
-      "disagrees_with_baseline": true,
+      "disagrees_with_baseline": false,
       "execution_mode": "OFFLINE_REPLAY"
     },
     {
@@ -140,14 +142,14 @@
       "instrument": "RELIANCE",
       "individual_recommendations": {
         "candle_timing_agent": "BEARISH",
-        "technical_agent": "NEUTRAL",
+        "technical_agent": "BEARISH",
         "microstructure_agent": "PASS",
         "bull_agent": "NEUTRAL",
         "bear_agent": "NEUTRAL",
         "central_directional_agent": "BEARISH"
       },
-      "bull_confidence": 0.07,
-      "bear_confidence": 0.17,
+      "bull_confidence": 0.0,
+      "bear_confidence": 0.42,
       "disagreements": [],
       "missing_agents": [],
       "market_intel_provenance": {

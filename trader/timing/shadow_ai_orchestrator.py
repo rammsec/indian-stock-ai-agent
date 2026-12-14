@@ -376,7 +376,7 @@ class ShadowAIOrchestrator:
 
         # 1. Real TechnicalAnalysisAgent
         t_status, t_res, t_ms, t_err = self._run_bounded(lambda: self.technical_agent.analyze_candles(candles_5m))
-        t_bias = str(getattr(t_res, "setup_bias", "NEUTRAL")) if t_res is not None else "UNKNOWN"
+        t_bias = str(getattr(t_res, "signal", "NEUTRAL")) if t_res is not None else "UNKNOWN"
         t_conf = float(getattr(t_res, "confidence", 0.0)) if t_res is not None else None
         t_rsi = getattr(t_res, "rsi_14", None) if t_res is not None else None
         self._record_event(
@@ -390,7 +390,7 @@ class ShadowAIOrchestrator:
             input_reference=f"5m_bars:{symbol}:{len(candles_5m)}",
             input_provenance={"bars_5m": "LIVE"},
             input_summary={"candles_5m": len(candles_5m), "last_close": round(last_close, 2)},
-            output_summary={"setup_bias": t_bias, "rsi_14": t_rsi},
+            output_summary={"signal": t_bias, "rsi_14": t_rsi},
             confidence=t_conf,
             recommendation=t_bias,
             execution_time_ms=t_ms,
@@ -556,16 +556,18 @@ class ShadowAIOrchestrator:
             )
             if st != "SUCCESS"
         ]
+        # Never manufacture NIFTY / Bank NIFTY index trends from an individual stock's signal.
+        # Genuine index feeds are unavailable in the 5-stock session -> SIDEWAYS + provenance=MISSING.
         market_intel = MarketIntelligenceMessage(
             timestamp=ts_close,
-            nifty_trend=central_rec if central_rec in ("BULLISH", "BEARISH") else "SIDEWAYS",
-            bank_nifty_trend=t_bias if t_bias in ("BULLISH", "BEARISH") else "SIDEWAYS",
+            nifty_trend="SIDEWAYS",
+            bank_nifty_trend="SIDEWAYS",
             india_vix=14.0,
             vix_regime="NORMAL",
-            advance_decline_ratio=1.2 if central_rec == "BULLISH" else (0.8 if central_rec == "BEARISH" else 1.0),
+            advance_decline_ratio=1.0,
             fii_dii_bias="NEUTRAL",
-            market_direction=central_rec if central_rec in ("BULLISH", "BEARISH") else "NEUTRAL",
-            confidence=round(float(central_conf), 3),
+            market_direction="NEUTRAL",
+            confidence=0.0,
         )
         co_status, co_res, co_ms, co_err = self._run_bounded(
             lambda: self.council.evaluate_council(market_intel, news_intel=None, session_id=self.session_id)

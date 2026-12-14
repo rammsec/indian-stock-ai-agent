@@ -567,7 +567,7 @@ class CentralDirectionalAgent:
                 supporting.append("CandleTimingAgent=BEARISH")
 
         if technical_assessment is not None:
-            t_bias = str(getattr(technical_assessment, "setup_bias", "NEUTRAL"))
+            t_bias = str(getattr(technical_assessment, "signal", "NEUTRAL"))
             if t_bias == "BULLISH":
                 bull_votes += 0.25
                 supporting.append("TechnicalAnalysisAgent=BULLISH")

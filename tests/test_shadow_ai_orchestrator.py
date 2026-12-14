@@ -27,13 +27,14 @@ def _make_1m_df(end_ts: datetime, n: int = 30, trend: float = 0.5) -> pd.DataFra
     px = 1000.0
     for i in range(n):
         ts = end_ts - timedelta(minutes=(n - 1 - i))
+        c = px + trend
         rows.append(
             {
                 "timestamp": ts,
                 "open": px,
-                "high": px + 2.0,
-                "low": px - 1.0,
-                "close": px + trend,
+                "high": max(px, c) + 1.0,
+                "low": min(px, c) - 1.0,
+                "close": c,
                 "volume": 5000.0,
             }
         )
@@ -354,3 +355,108 @@ def test_shadow_timeout_and_exception_isolation(tmp_path: Path) -> None:
         assert st_ex == "ERROR" and "ZeroDivisionError" in (err_ex or "")
     finally:
         orch.close()
+
+
+# G. TechnicalAnalysisMessage.signal Propagation & No Index Misclassification Tests
+def test_technical_signal_propagation_and_no_index_misclassification(tmp_path: Path) -> None:
+    from trader.agents.contracts import TechnicalAnalysisMessage
+
+    ts = datetime(2026, 12, 14, 14, 50, 0, tzinfo=IST_TZ)
+    cda = CentralDirectionalAgent()
+
+    def _make_tech(sym: str, sig: str) -> TechnicalAnalysisMessage:
+        return TechnicalAnalysisMessage(
+            symbol=sym,
+            exchange="NSE",
+            timeframe="5m",
+            timestamp=ts,
+            signal=sig,  # type: ignore[arg-type]
+            confidence=0.75,
+            current_price=1000.0,
+            vwap=1005.0,
+            above_vwap=(sig == "BULLISH"),
+            ema_9=1001.0,
+            ema_21=1002.0,
+            ema_50=1003.0,
+            rsi_14=35.0 if sig == "BEARISH" else (65.0 if sig == "BULLISH" else 50.0),
+            macd_signal="BEARISH_CROSS" if sig == "BEARISH" else ("BULLISH_CROSS" if sig == "BULLISH" else "NEUTRAL"),
+            atr_14=5.0,
+            volume_ratio=1.2,
+        )
+
+    # 1. RELIANCE BEARISH, TCS BULLISH, ITC NEUTRAL preserved independently without leakage
+    res_rel = cda.evaluate_intraday(
+        symbol="RELIANCE",
+        as_of_ist=ts,
+        technical_assessment=_make_tech("RELIANCE", "BEARISH"),
+        candle_assessment=None,
+        microstructure_assessment=None,
+        bull_assessment=BullAgent().evaluate(symbol="RELIANCE", timestamp_ist=ts, snapshot={"technical_bias": "BEARISH"}),
+        bear_assessment=BearAgent().evaluate(symbol="RELIANCE", timestamp_ist=ts, snapshot={"technical_bias": "BEARISH"}),
+        market_intel_provenance={"nifty_trend": "MISSING", "bank_nifty_trend": "MISSING"},
+    )
+    res_tcs = cda.evaluate_intraday(
+        symbol="TCS",
+        as_of_ist=ts,
+        technical_assessment=_make_tech("TCS", "BULLISH"),
+        candle_assessment=None,
+        microstructure_assessment=None,
+        bull_assessment=BullAgent().evaluate(symbol="TCS", timestamp_ist=ts, snapshot={"technical_bias": "BULLISH"}),
+        bear_assessment=BearAgent().evaluate(symbol="TCS", timestamp_ist=ts, snapshot={"technical_bias": "BULLISH"}),
+        market_intel_provenance={"nifty_trend": "MISSING", "bank_nifty_trend": "MISSING"},
+    )
+    res_itc = cda.evaluate_intraday(
+        symbol="ITC",
+        as_of_ist=ts,
+        technical_assessment=_make_tech("ITC", "NEUTRAL"),
+        candle_assessment=None,
+        microstructure_assessment=None,
+        bull_assessment=BullAgent().evaluate(symbol="ITC", timestamp_ist=ts, snapshot={"technical_bias": "NEUTRAL"}),
+        bear_assessment=BearAgent().evaluate(symbol="ITC", timestamp_ist=ts, snapshot={"technical_bias": "NEUTRAL"}),
+        market_intel_provenance={"nifty_trend": "MISSING", "bank_nifty_trend": "MISSING"},
+    )
+
+    assert "TechnicalAnalysisAgent=BEARISH" in res_rel["supporting_evidence"]
+    assert res_rel["recommendation"] == "BEARISH"
+    assert "TechnicalAnalysisAgent=BULLISH" in res_tcs["supporting_evidence"]
+    assert res_tcs["recommendation"] == "BULLISH"
+    assert res_itc["recommendation"] == "NEUTRAL"
+    assert res_rel["market_intel_provenance"]["bank_nifty_trend"] == "MISSING"
+    assert res_rel["market_intel_provenance"]["nifty_trend"] == "MISSING"
+
+    # 2. Explicit orchestrator check: RELIANCE BEARISH must NEVER populate Bank NIFTY / NIFTY as BEARISH
+    orch = ShadowAIOrchestrator(
+        session_id="no-index-leak-test",
+        output_dir=tmp_path / "no_leak",
+        symbols=("RELIANCE",),
+        research_dirs=[tmp_path / "empty"],
+    )
+    captured_mi = []
+    orig_eval = orch.council.evaluate_council
+
+    def _spy_council(market_intel, news_intel=None, session_id="s"):
+        captured_mi.append(market_intel)
+        return orig_eval(market_intel, news_intel=news_intel, session_id=session_id)
+
+    orch.council.evaluate_council = _spy_council  # type: ignore[method-assign]
+    try:
+        df_down = _make_1m_df(ts, n=30, trend=-2.0)
+        orch.evaluate_1m_bar_shadow(
+            symbol="RELIANCE",
+            ts_close=ts,
+            df_1m=df_down,
+            baseline_direction="BEARISH",
+            baseline_action="NONE",
+            overlays_summary={"supertrend_direction": "BEARISH", "orb_state": "ORB_BREAKOUT_DOWN", "adx_14": 28.0},
+        )
+    finally:
+        orch.close()
+
+    assert len(captured_mi) == 1
+    assert captured_mi[0].nifty_trend == "SIDEWAYS"
+    assert captured_mi[0].bank_nifty_trend == "SIDEWAYS"
+    assert captured_mi[0].market_direction == "NEUTRAL"
+    co_rec = json.loads((tmp_path / "no_leak" / "council_decisions.jsonl").read_text(encoding="utf-8").splitlines()[0])
+    assert co_rec["market_intel_provenance"]["nifty_trend"] == "MISSING"
+    assert co_rec["market_intel_provenance"]["bank_nifty_trend"] == "MISSING"
+    assert co_rec["individual_recommendations"]["technical_agent"] in ("BEARISH", "BULLISH", "NEUTRAL")

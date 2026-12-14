@@ -1,0 +1,67 @@
+{
+  "execution_mode": "OFFLINE_REPLAY",
+  "timeframe": "native_5m",
+  "session_date": "2026-12-14",
+  "segment": "restarted_session_1441_1530_IST",
+  "elapsed_seconds": 0.666,
+  "total_native_5m_evaluations": 45,
+  "per_symbol_coverage_and_comparison": {
+    "RELIANCE": {
+      "native_5m_bars": 10,
+      "resampled_from_1m_bars": 11,
+      "first_native_5m_ist": "2026-12-14 14:45:00+05:30",
+      "last_native_5m_ist": "2026-12-14 15:30:00+05:30",
+      "native_duplicates": 0
+    },
+    "TCS": {
+      "native_5m_bars": 10,
+      "resampled_from_1m_bars": 11,
+      "first_native_5m_ist": "2026-12-14 14:45:00+05:30",
+      "last_native_5m_ist": "2026-12-14 15:30:00+05:30",
+      "native_duplicates": 0
+    },
+    "ITC": {
+      "native_5m_bars": 10,
+      "resampled_from_1m_bars": 11,
+      "first_native_5m_ist": "2026-12-14 14:45:00+05:30",
+      "last_native_5m_ist": "2026-12-14 15:30:00+05:30",
+      "native_duplicates": 0
+    },
+    "TATAELXSI": {
+      "native_5m_bars": 10,
+      "resampled_from_1m_bars": 11,
+      "first_native_5m_ist": "2026-12-14 14:45:00+05:30",
+      "last_native_5m_ist": "2026-12-14 15:30:00+05:30",
+      "native_duplicates": 0
+    },
+    "BIRLACABLE": {
+      "native_5m_bars": 10,
+      "resampled_from_1m_bars": 11,
+      "first_native_5m_ist": "2026-12-14 14:45:00+05:30",
+      "last_native_5m_ist": "2026-12-14 15:30:00+05:30",
+      "native_duplicates": 0
+    }
+  },
+  "recommendation_counts": {
+    "technical_agent": {
+      "BEARISH": 26,
+      "BULLISH": 10,
+      "NEUTRAL": 9
+    },
+    "bull_agent": {
+      "NEUTRAL": 45
+    },
+    "bear_agent": {
+      "NEUTRAL": 45
+    },
+    "central_directional_agent": {
+      "BEARISH": 26,
+      "BULLISH": 10,
+      "NEUTRAL": 9
+    },
+    "central_market_council": {
+      "NEUTRAL": 45
+    }
+  },
+  "difference_note": "Previous run_actual_1m_v2_replay.py loaded bars_1m.parquet and resampled to 5m inside ShadowAIOrchestrator._build_5m_candles(). This isolated replay loads persisted native bars_5m.parquet directly."
+}
