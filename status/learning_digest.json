@@ -1,0 +1,35 @@
+{
+  "schema_version": "bharatalpha_post_session_learning_v1",
+  "generated_at_ist": "2026-12-14T15:31:14.411142+05:30",
+  "trading_mode": "PAPER",
+  "live_orders_enabled": false,
+  "sessions_scanned": 1,
+  "total_live_paper_trades": 0,
+  "ledger_newly_recorded_predictions": 0,
+  "ledger_newly_recorded_outcomes": 0,
+  "ledger_duplicate_predictions_skipped": 0,
+  "ledger_duplicate_outcomes_skipped": 0,
+  "overall": {
+    "trades": 0,
+    "wins": 0,
+    "win_rate_pct": 0.0,
+    "net_pnl_inr": 0.0,
+    "avg_pnl_inr": 0.0,
+    "profit_factor": 0.0
+  },
+  "by_side": {},
+  "by_symbol": {},
+  "by_exit_reason": {},
+  "by_daily_ai_alignment": {},
+  "ml_scorer_live_calibration": {
+    "scored_trades": 0,
+    "recalibration_threshold_trades": 25,
+    "ready_for_walkforward_recalibration": false,
+    "avg_predicted_win_prob": null,
+    "actual_win_rate": null,
+    "brier_score": null
+  },
+  "recommendations": [
+    "No completed live paper trades yet. Accumulate live Upstox sessions before adjusting weights."
+  ]
+}
