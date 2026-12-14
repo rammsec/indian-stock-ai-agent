@@ -75,7 +75,12 @@ from trader.timing.candle_timing_agent import (
     TimingAssessment,
     TimingDecision,
 )
-from trader.timing.autonomous_ops_supervisor import AutonomousOpsSupervisor
+from trader.timing.autonomous_ops_supervisor import (
+    AutonomousOpsSupervisor,
+    SupervisorHealth,
+    assess_feed_freshness,
+    sanitize_error_text,
+)
 from trader.timing.shadow_ai_orchestrator import ShadowAIOrchestrator
 from trader.timing.central_directional_agent import DirectionalBias
 from trader.timing.monitoring_session import evaluate_causal_5m_mtf_trend
@@ -423,6 +428,8 @@ class LivePaperTradingRunner:
         self._reconciliation_record_input: dict[str, Any] | Path | None = reconciliation_record
         self._reconciliation_audit_entry: dict[str, Any] | None = None
         self._last_entry_ts_ist: datetime | None = None
+        self._session_entry_window_start_ist: datetime | None = None
+        self._supervisor_health: SupervisorHealth = SupervisorHealth.UNAVAILABLE
         self.shadow_ai: ShadowAIOrchestrator | None = None
         self.ops_supervisor: AutonomousOpsSupervisor | None = None
         _enable_sup = (
@@ -438,8 +445,9 @@ class LivePaperTradingRunner:
                     output_dir=self.output_dir,
                     symbols=getattr(self.adapter, "symbols", ()),
                 )
-            except Exception:
+            except Exception as _sh_exc:
                 self.shadow_ai = None
+                self._record_unsupervised_incident("shadow_ai_init", "SHADOW_AI_UNAVAILABLE", _sh_exc)
         if _enable_sup:
             try:
                 _sess_id = f"{self._now_fn().date().isoformat()}-{self.adapter.provider_name}-{self.config.strategy_profile}"
@@ -448,8 +456,11 @@ class LivePaperTradingRunner:
                     session_dir=self.output_dir,
                     symbols=getattr(self.adapter, "symbols", ()),
                 )
-            except Exception:
+                self._supervisor_health = self.ops_supervisor.health
+            except Exception as _sup_exc:
                 self.ops_supervisor = None
+                self._supervisor_health = SupervisorHealth.UNAVAILABLE
+                self._record_unsupervised_incident("ops_supervisor_init", "SUPERVISOR_UNAVAILABLE", _sup_exc)
 
         # Mandatory 5-tier governed stack (NO private _open_positions or _equity_inr bypass!)
         self.portfolio = portfolio or IntradayPaperPortfolio(initial_capital=float(self.config.initial_capital_inr))
@@ -1670,6 +1681,7 @@ class LivePaperTradingRunner:
                                     )
                                     if executed:
                                         self._executed_signal_keys.add(signal_key)
+                                        self._last_entry_ts_ist = ts_close
                                         self._pos_meta[sym] = {
                                             "initial_sl": sl,
                                             "active_sl": sl,
@@ -1731,26 +1743,46 @@ class LivePaperTradingRunner:
             try:
                 t_now = ts_close.time()
                 entry_open = time(9, 30) <= t_now < time(14, 45)
-                if entry_open and self._last_entry_ts_ist is None:
-                    self._last_entry_ts_ist = ts_close
-                if self._last_entry_ts_ist is not None:
-                    _sh_sum = self.shadow_ai.get_summary() if self.shadow_ai is not None else {}
-                    self.ops_supervisor.evaluate_inactivity_watchdog(
+                if entry_open and self._session_entry_window_start_ist is None:
+                    self._session_entry_window_start_ist = ts_close
+                _sock_connected = getattr(self.adapter, "is_connected", True)
+                _feed_assess = assess_feed_freshness(
+                    last_accepted_tick_ist=self._last_valid_market_observation_ts,
+                    now_ist=ts_close,
+                    socket_connected=bool(_sock_connected) if _sock_connected is not None else True,
+                    threshold_sec=self.ops_supervisor.stale_tick_threshold_sec,
+                )
+                _sh_sum = self.shadow_ai.get_summary() if self.shadow_ai is not None else {}
+                self.ops_supervisor.evaluate_inactivity_watchdog(
+                    now_ist=ts_close,
+                    last_entry_ts_ist=self._last_entry_ts_ist,
+                    session_entry_window_start_ist=self._session_entry_window_start_ist,
+                    ticks_fresh=_feed_assess.is_fresh,
+                    feed_freshness=_feed_assess,
+                    bars_1m_count=self._bars_1m_evaluated,
+                    bars_5m_count=self._bars_1m_evaluated // 5,
+                    ml_scorer_active=(self.ml_scorer is not None),
+                    agent_summaries=_sh_sum.get("agents", {}),
+                    council_decisions=list(_sh_sum.get("latest_council_by_symbol", {}).values()),
+                    gate_rejections={"gate_rejections": self._gate_rejections_count},
+                    market_session_active=(time(9, 15) <= t_now < time(15, 30)),
+                    entry_window_open=entry_open,
+                    safety_restriction_active=(self.risk_engine.state.value != "ACTIVE"),
+                )
+                self._supervisor_health = self.ops_supervisor.health
+            except Exception as _mon_exc:
+                self._supervisor_health = SupervisorHealth.DEGRADED
+                try:
+                    self.ops_supervisor.health = SupervisorHealth.DEGRADED
+                    self.ops_supervisor.record_supervisor_incident(
+                        component="inactivity_watchdog",
+                        code="SUPERVISOR_MONITORING_FAILURE",
+                        exc=_mon_exc,
+                        outcome="DEGRADED",
                         now_ist=ts_close,
-                        last_entry_ts_ist=self._last_entry_ts_ist,
-                        ticks_fresh=True,
-                        bars_1m_count=self._bars_1m_evaluated,
-                        bars_5m_count=self._bars_1m_evaluated // 5,
-                        ml_scorer_active=(self.ml_scorer is not None),
-                        agent_summaries=_sh_sum.get("agents", {}),
-                        council_decisions=list(_sh_sum.get("latest_council_by_symbol", {}).values()),
-                        gate_rejections={"gate_rejections": self._gate_rejections_count},
-                        market_session_active=(time(9, 15) <= t_now < time(15, 30)),
-                        entry_window_open=entry_open,
-                        safety_restriction_active=(self.risk_engine.state.value != "ACTIVE"),
                     )
-            except Exception:
-                pass
+                except Exception:
+                    self._record_unsupervised_incident("inactivity_watchdog", "SUPERVISOR_MONITORING_FAILURE", _mon_exc)
 
         if self.session_controller is not None:
             self.session_controller.save_checkpoint(
@@ -2191,21 +2223,41 @@ class LivePaperTradingRunner:
                 if self.ops_supervisor is not None:
                     try:
                         _sh_sum = self.shadow_ai.get_summary() if self.shadow_ai is not None else {}
+                        _ohlc_by_sym = {
+                            s: [
+                                {
+                                    "timestamp": b.ts_close_ist,
+                                    "open": float(b.open),
+                                    "high": float(b.high),
+                                    "low": float(b.low),
+                                    "close": float(b.close),
+                                }
+                                for b in bars
+                            ]
+                            for s, bars in getattr(self, "_bars_1m", {}).items()
+                            if bars
+                        }
                         self.ops_supervisor.generate_eod_learning_report(
                             actual_trades=[t.to_dict() for t in self._trades],
                             agent_summaries=_sh_sum.get("agents", {}),
                             council_decisions=list(_sh_sum.get("latest_council_by_symbol", {}).values()),
-                            subsequent_prices={
-                                s: float(b.close)
-                                for s, bars in getattr(self, "_bars_1m", {}).items()
-                                if bars
-                                for b in (bars[-1],)
-                            },
+                            subsequent_ohlc_bars=_ohlc_by_sym,
                         )
-                    except Exception:
-                        pass
+                    except Exception as _eod_exc:
+                        self._supervisor_health = SupervisorHealth.DEGRADED
+                        try:
+                            self.ops_supervisor.health = SupervisorHealth.DEGRADED
+                            self.ops_supervisor.record_supervisor_incident(
+                                component="eod_learning",
+                                code="EOD_LEARNING_FAILURE",
+                                exc=_eod_exc,
+                                outcome="FAILED",
+                            )
+                        except Exception:
+                            self._record_unsupervised_incident("eod_learning", "EOD_LEARNING_FAILURE", _eod_exc)
                     finally:
                         self.ops_supervisor.close()
+                        self._supervisor_health = self.ops_supervisor.health
                 if self.shadow_ai is not None:
                     try:
                         self.shadow_ai.close()
@@ -2213,3 +2265,24 @@ class LivePaperTradingRunner:
                         pass
 
         return summary
+
+    def _record_unsupervised_incident(self, component: str, code: str, exc: Exception) -> None:
+        """Fallback structured incident writer when AutonomousOpsSupervisor itself is unavailable."""
+        try:
+            self.output_dir.mkdir(parents=True, exist_ok=True)
+            inc_path = self.output_dir / "ops_incidents.jsonl"
+            rec = {
+                "incident_id": f"INC-UNSUP-{uuid.uuid4().hex[:8]}",
+                "timestamp_ist": self._now_fn().astimezone(IST_TZ).isoformat(),
+                "component": component,
+                "code": code,
+                "exception_class": type(exc).__name__,
+                "message": sanitize_error_text(str(exc)),
+                "supervisor_health": self._supervisor_health.value,
+                "operating_mode": "DEGRADED_SAFE_MODE",
+            }
+            with inc_path.open("a", encoding="utf-8") as fh:
+                fh.write(json.dumps(rec, separators=(",", ":")) + "\n")
+                fh.flush()
+        except Exception:
+            pass

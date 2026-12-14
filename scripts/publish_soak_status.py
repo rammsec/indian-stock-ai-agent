@@ -232,6 +232,9 @@ def build_status_payload(
     log_file: Path | None,
     preflight_json_path: Path | None = None,
     pid: int | None = None,
+    wrapper_pid: int | None = None,
+    runner_pid: int | None = None,
+    publisher_pid: int | None = None,
     exit_code: int | None = None,
     observation_only: bool = False,
     dry_run: bool = False,
@@ -362,14 +365,54 @@ def build_status_payload(
     elif live_summary is not None:
         telemetry_fresh = True
 
-    pid_alive = _is_pid_alive(pid) if pid else False
+    eff_wrapper_pid = wrapper_pid if wrapper_pid is not None else pid
+    eff_runner_pid = runner_pid
+    if eff_runner_pid is None and soak_root is not None:
+        lock_file = soak_root / "bharatalpha_soak.lock"
+        if lock_file.exists():
+            try:
+                raw_lock = lock_file.read_text(encoding="utf-8").strip()
+                if raw_lock.isdigit():
+                    eff_runner_pid = int(raw_lock)
+            except Exception:
+                pass
+    eff_publisher_pid = publisher_pid if publisher_pid is not None else os.getpid()
+
+    wrapper_alive = _is_pid_alive(eff_wrapper_pid) if eff_wrapper_pid else False
+    # Never infer runner_process_alive solely from wrapper_pid!
+    runner_alive = _is_pid_alive(eff_runner_pid) if eff_runner_pid else False
+    publisher_alive = _is_pid_alive(eff_publisher_pid) if eff_publisher_pid else True
+    runner_identity_verified = bool(runner_alive and eff_runner_pid is not None and eff_runner_pid != eff_wrapper_pid)
+
+    supervisor_health = "ACTIVE" if ops_summary["operating_mode"] == "NORMAL" else "DEGRADED"
+    if session_dir is not None and (session_dir / "ops_incidents.jsonl").exists():
+        try:
+            raw_incs = [
+                json.loads(l)
+                for l in (session_dir / "ops_incidents.jsonl").read_text(encoding="utf-8", errors="replace").splitlines()
+                if l.strip()
+            ]
+            if any(r.get("code") == "SUPERVISOR_UNAVAILABLE" for r in raw_incs):
+                supervisor_health = "UNAVAILABLE"
+            elif raw_incs and raw_incs[-1].get("supervisor_health"):
+                supervisor_health = str(raw_incs[-1]["supervisor_health"])
+        except Exception:
+            pass
+
     ml_status = (
         "LOADED_FILE_VERIFIED"
         if (ml_model_path is not None and ml_model_path.exists() and ml_model_path.is_file())
         else ("MISSING_FILE" if ml_model_path is not None else "NOT_CONFIGURED")
     )
     runtime_health: dict[str, Any] = {
-        "runner_process_alive": pid_alive,
+        "wrapper_process_alive": wrapper_alive,
+        "runner_process_alive": runner_alive,
+        "publisher_process_alive": publisher_alive,
+        "runner_process_identity_verified": runner_identity_verified,
+        "wrapper_pid": eff_wrapper_pid,
+        "runner_pid": eff_runner_pid,
+        "publisher_pid": eff_publisher_pid,
+        "supervisor_health": supervisor_health,
         "live_state_present": (live_summary is not None) or (checkpoint_raw is not None),
         "telemetry_fresh": telemetry_fresh,
         "fresh_ticks_received": ticks_accepted > 0,
@@ -818,6 +861,9 @@ def build_cli_parser() -> argparse.ArgumentParser:
     parser.add_argument("--log-file", type=Path, default=None)
     parser.add_argument("--preflight-json", type=Path, default=None)
     parser.add_argument("--pid", type=int, default=None)
+    parser.add_argument("--wrapper-pid", type=int, default=None)
+    parser.add_argument("--runner-pid", type=int, default=None)
+    parser.add_argument("--publisher-pid", type=int, default=None)
     parser.add_argument("--exit-code", type=int, default=None)
     parser.add_argument("--started-at-ist", type=str, default=None)
     parser.add_argument("--note", type=str, default="")
@@ -878,6 +924,9 @@ def main(argv: list[str] | None = None) -> int:
             log_file=args.log_file,
             preflight_json_path=args.preflight_json,
             pid=args.pid,
+            wrapper_pid=args.wrapper_pid,
+            runner_pid=args.runner_pid,
+            publisher_pid=args.publisher_pid,
             exit_code=args.exit_code,
             observation_only=args.observation_only,
             dry_run=args.dry_run,

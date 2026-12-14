@@ -220,6 +220,7 @@ function Publish-SoakStatus {
             "--capital", ([string]$Capital),
             "--soak-root", $SoakRoot,
             "--pid", ([string]$PID),
+            "--wrapper-pid", ([string]$PID),
             "--best-effort"
         )
         if ($EnableGitStatusSync) {
@@ -270,6 +271,7 @@ function Start-SoakStatusHeartbeat {
             "--session-dir", "`"$($script:SessionDir)`"",
             "--log-file", "`"$($script:CurrentLogFile)`"",
             "--pid", ([string]$PID),
+            "--wrapper-pid", ([string]$PID),
             "--watch-pid", ([string]$PID),
             "--loop-seconds", ([string]$loopSeconds),
             "--note", "`"Periodic $StatusIntervalMinutes-minute local status heartbeat`"",
