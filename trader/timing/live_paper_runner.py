@@ -26,6 +26,7 @@ import uuid
 from collections import defaultdict
 from dataclasses import dataclass, field
 from datetime import date, datetime, time, timedelta
+from time import perf_counter as _perf_counter
 from pathlib import Path
 from typing import Any, Callable, Final, Iterable
 
@@ -74,6 +75,7 @@ from trader.timing.candle_timing_agent import (
     TimingAssessment,
     TimingDecision,
 )
+from trader.timing.autonomous_ops_supervisor import AutonomousOpsSupervisor
 from trader.timing.shadow_ai_orchestrator import ShadowAIOrchestrator
 from trader.timing.central_directional_agent import DirectionalBias
 from trader.timing.monitoring_session import evaluate_causal_5m_mtf_trend
@@ -402,6 +404,7 @@ class LivePaperTradingRunner:
         now_fn: Callable[[], datetime] | None = None,
         enable_watchdogs: bool | None = None,
         reconciliation_record: dict[str, Any] | Path | None = None,
+        enable_ops_supervisor: bool | None = None,
     ) -> None:
         assert_paper_only_live_runner()
         self.adapter = adapter
@@ -419,8 +422,15 @@ class LivePaperTradingRunner:
         )
         self._reconciliation_record_input: dict[str, Any] | Path | None = reconciliation_record
         self._reconciliation_audit_entry: dict[str, Any] | None = None
+        self._last_entry_ts_ist: datetime | None = None
         self.shadow_ai: ShadowAIOrchestrator | None = None
-        if self.adapter.provider_name != "offline_replay":
+        self.ops_supervisor: AutonomousOpsSupervisor | None = None
+        _enable_sup = (
+            bool(enable_ops_supervisor)
+            if enable_ops_supervisor is not None
+            else (self.adapter.provider_name != "offline_replay")
+        )
+        if _enable_sup or self.adapter.provider_name != "offline_replay":
             try:
                 _sess_id = f"{self._now_fn().date().isoformat()}-{self.adapter.provider_name}-{self.config.strategy_profile}"
                 self.shadow_ai = ShadowAIOrchestrator(
@@ -430,6 +440,16 @@ class LivePaperTradingRunner:
                 )
             except Exception:
                 self.shadow_ai = None
+        if _enable_sup:
+            try:
+                _sess_id = f"{self._now_fn().date().isoformat()}-{self.adapter.provider_name}-{self.config.strategy_profile}"
+                self.ops_supervisor = AutonomousOpsSupervisor(
+                    session_id=_sess_id,
+                    session_dir=self.output_dir,
+                    symbols=getattr(self.adapter, "symbols", ()),
+                )
+            except Exception:
+                self.ops_supervisor = None
 
         # Mandatory 5-tier governed stack (NO private _open_positions or _equity_inr bypass!)
         self.portfolio = portfolio or IntradayPaperPortfolio(initial_capital=float(self.config.initial_capital_inr))
@@ -1606,9 +1626,9 @@ class LivePaperTradingRunner:
                                         "reward_to_friction": float((target_dist * qty) / rt_cost),
                                         "near_pdhl": 1.0 if overlays.near_key_level else 0.0,
                                     }
-                                    _ml_t0 = time.perf_counter()
+                                    _ml_t0 = _perf_counter()
                                     ml_prob = float(self.ml_scorer(feat))
-                                    _ml_ms = (time.perf_counter() - _ml_t0) * 1000.0
+                                    _ml_ms = (_perf_counter() - _ml_t0) * 1000.0
                                     if self.shadow_ai is not None:
                                         try:
                                             self.shadow_ai.record_ml_score(
@@ -1668,7 +1688,7 @@ class LivePaperTradingRunner:
             try:
                 _base_act = "NONE"
                 if self.ml_scorer is not None and len(df) >= 20:
-                    _s_t0 = time.perf_counter()
+                    _s_t0 = _perf_counter()
                     _s_feat = {
                         "side_sign": 1.0 if eff_dir == "BULLISH" else -1.0,
                         "adx_14": float(overlays.adx_14 or 0.0),
@@ -1692,7 +1712,7 @@ class LivePaperTradingRunner:
                         ts_close=ts_close,
                         features=_s_feat,
                         win_prob=_s_prob,
-                        execution_time_ms=(time.perf_counter() - _s_t0) * 1000.0,
+                        execution_time_ms=(_perf_counter() - _s_t0) * 1000.0,
                         baseline_action=_base_act,
                         decision_id=f"{sym}|{ts_close.isoformat()}|BAR_ML",
                     )
@@ -1704,6 +1724,31 @@ class LivePaperTradingRunner:
                     baseline_action=_base_act,
                     overlays_summary=overlays.to_dict(),
                 )
+            except Exception:
+                pass
+
+        if self.ops_supervisor is not None:
+            try:
+                t_now = ts_close.time()
+                entry_open = time(9, 30) <= t_now < time(14, 45)
+                if entry_open and self._last_entry_ts_ist is None:
+                    self._last_entry_ts_ist = ts_close
+                if self._last_entry_ts_ist is not None:
+                    _sh_sum = self.shadow_ai.get_summary() if self.shadow_ai is not None else {}
+                    self.ops_supervisor.evaluate_inactivity_watchdog(
+                        now_ist=ts_close,
+                        last_entry_ts_ist=self._last_entry_ts_ist,
+                        ticks_fresh=True,
+                        bars_1m_count=self._bars_1m_evaluated,
+                        bars_5m_count=self._bars_1m_evaluated // 5,
+                        ml_scorer_active=(self.ml_scorer is not None),
+                        agent_summaries=_sh_sum.get("agents", {}),
+                        council_decisions=list(_sh_sum.get("latest_council_by_symbol", {}).values()),
+                        gate_rejections={"gate_rejections": self._gate_rejections_count},
+                        market_session_active=(time(9, 15) <= t_now < time(15, 30)),
+                        entry_window_open=entry_open,
+                        safety_restriction_active=(self.risk_engine.state.value != "ACTIVE"),
+                    )
             except Exception:
                 pass
 
@@ -2142,5 +2187,29 @@ class LivePaperTradingRunner:
                 state_path = self.output_dir / "live_paper_state.json"
                 state_path.write_text(json.dumps(summary.to_dict(), indent=2), encoding="utf-8")
                 summary.state_json_path = str(state_path)
+
+                if self.ops_supervisor is not None:
+                    try:
+                        _sh_sum = self.shadow_ai.get_summary() if self.shadow_ai is not None else {}
+                        self.ops_supervisor.generate_eod_learning_report(
+                            actual_trades=[t.to_dict() for t in self._trades],
+                            agent_summaries=_sh_sum.get("agents", {}),
+                            council_decisions=list(_sh_sum.get("latest_council_by_symbol", {}).values()),
+                            subsequent_prices={
+                                s: float(b.close)
+                                for s, bars in getattr(self, "_bars_1m", {}).items()
+                                if bars
+                                for b in (bars[-1],)
+                            },
+                        )
+                    except Exception:
+                        pass
+                    finally:
+                        self.ops_supervisor.close()
+                if self.shadow_ai is not None:
+                    try:
+                        self.shadow_ai.close()
+                    except Exception:
+                        pass
 
         return summary

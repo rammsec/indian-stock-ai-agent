@@ -19,7 +19,7 @@ import os
 import shutil
 import threading
 import uuid
-from collections import Counter, defaultdict
+from collections import defaultdict
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 from enum import Enum
@@ -109,6 +109,7 @@ class AutonomousOpsSupervisor:
         recovery_window_minutes: int = 30,
         stale_tick_threshold_sec: float = 90.0,
         min_free_disk_mb: float = 200.0,
+        enforce_singleton_lock: bool = True,
     ) -> None:
         assert_supervisor_paper_only()
         self.session_id = session_id
@@ -122,6 +123,11 @@ class AutonomousOpsSupervisor:
         self.stale_tick_threshold_sec = float(stale_tick_threshold_sec)
         self.min_free_disk_mb = float(min_free_disk_mb)
 
+        self.supervisor_lock_path = self.session_dir / "ops_supervisor.lock"
+        self._lock_acquired = False
+        if enforce_singleton_lock:
+            self._acquire_supervisor_lock()
+
         self.incidents_path = self.session_dir / "ops_incidents.jsonl"
         self.inactivity_path = self.session_dir / "inactivity_reviews.jsonl"
         self.counterfactual_path = self.session_dir / "counterfactual_recommendations.jsonl"
@@ -130,16 +136,45 @@ class AutonomousOpsSupervisor:
         self.operating_mode: OperatingMode = OperatingMode.NORMAL
         self._attempt_history: dict[str, list[datetime]] = defaultdict(list)
         self._isolated_agents: set[str] = set()
-        self._inactivity_30m_triggered_for: datetime | None = None
-        self._inactivity_60m_triggered_for: datetime | None = None
+        self._inactivity_idempotency_keys: set[str] = set()
         self._counterfactuals: list[dict[str, Any]] = []
+        self.write_errors_count: int = 0
 
-    def _append_jsonl(self, path: Path, payload: dict[str, Any]) -> None:
+    def _acquire_supervisor_lock(self) -> None:
+        """Prevent concurrent duplicate supervisor instances for the same session directory."""
+        if self.supervisor_lock_path.exists():
+            raise RuntimeError(
+                f"DUPLICATE_SUPERVISOR_BLOCKED: lock already exists at {self.supervisor_lock_path}"
+            )
+        payload = {
+            "pid": os.getpid(),
+            "session_id": self.session_id,
+            "acquired_at_ist": datetime.now(IST_TZ).isoformat(),
+        }
+        self.supervisor_lock_path.write_text(json.dumps(payload), encoding="utf-8")
+        self._lock_acquired = True
+
+    def close(self) -> None:
+        """Gracefully release supervisor lock without touching deterministic runner state."""
+        if self._lock_acquired:
+            try:
+                self.supervisor_lock_path.unlink(missing_ok=True)
+            except OSError:
+                pass
+            self._lock_acquired = False
+
+    def _append_jsonl(self, path: Path, payload: dict[str, Any]) -> bool:
         line = json.dumps(payload, separators=(",", ":")) + "\n"
         with self._lock:
-            with path.open("a", encoding="utf-8") as fh:
-                fh.write(line)
-                fh.flush()
+            try:
+                with path.open("a", encoding="utf-8") as fh:
+                    fh.write(line)
+                    fh.flush()
+                return True
+            except OSError:
+                self.write_errors_count += 1
+                self.operating_mode = OperatingMode.DEGRADED_SAFE_MODE
+                return False
 
     def _record_attempt_and_check_limit(self, incident_key: str, now_ist: datetime) -> tuple[int, bool]:
         cutoff = now_ist - self.recovery_window
@@ -157,10 +192,10 @@ class AutonomousOpsSupervisor:
         *,
         now_ist: datetime,
         reconnect_fn: Callable[[], bool],
-        resubscribe_fn: Callable[[tuple[str, ...]], bool],
+        resubscribe_fn: Callable[[tuple[str, ...]], bool | set[str] | list[str]],
         verify_fresh_ticks_fn: Callable[[], bool],
     ) -> RecoveryOutcome:
-        """Retry transient network/WS failure with exponential backoff; verify fresh ticks."""
+        """Retry transient network/WS failure with exponential backoff; verify subscription completeness & fresh ticks."""
         assert_supervisor_paper_only()
         ts = now_ist.astimezone(IST_TZ)
         attempt, exceeded = self._record_attempt_and_check_limit("network_ws", ts)
@@ -184,13 +219,20 @@ class AutonomousOpsSupervisor:
 
         backoff = float(2 ** (attempt - 1))
         reconnected = False
-        resubscribed = False
+        resubscribed_complete = False
         fresh_ticks = False
+        missing_subs: list[str] = []
         try:
             reconnected = bool(reconnect_fn())
             if reconnected:
-                resubscribed = bool(resubscribe_fn(self.symbols))
-            if reconnected and resubscribed:
+                resub_res = resubscribe_fn(self.symbols)
+                if isinstance(resub_res, (set, list, tuple)):
+                    got = {str(s).upper() for s in resub_res}
+                    missing_subs = sorted(set(self.symbols) - got)
+                    resubscribed_complete = len(missing_subs) == 0
+                else:
+                    resubscribed_complete = bool(resub_res)
+            if reconnected and resubscribed_complete:
                 fresh_ticks = bool(verify_fresh_ticks_fn())
         except Exception as exc:
             out = RecoveryOutcome(
@@ -207,7 +249,7 @@ class AutonomousOpsSupervisor:
             self._append_jsonl(self.incidents_path, out.to_dict())
             return out
 
-        recovered = reconnected and resubscribed and fresh_ticks
+        recovered = reconnected and resubscribed_complete and fresh_ticks
         out = RecoveryOutcome(
             incident_id=incident_id,
             incident_type=IncidentType.TRANSIENT_NETWORK_FAILURE,
@@ -216,7 +258,10 @@ class AutonomousOpsSupervisor:
             operating_mode=self.operating_mode,
             attempt_number=attempt,
             backoff_seconds=backoff,
-            details=f"reconnected={reconnected}, resubscribed={resubscribed}, fresh_ticks={fresh_ticks}",
+            details=(
+                f"reconnected={reconnected}, resubscribed_complete={resubscribed_complete}, "
+                f"missing_subs={missing_subs}, fresh_ticks={fresh_ticks}"
+            ),
             timestamp_ist=ts.isoformat(),
         )
         self._append_jsonl(self.incidents_path, out.to_dict())
@@ -267,8 +312,12 @@ class AutonomousOpsSupervisor:
         preflight_ok: bool,
         checkpoint_idempotent: bool,
         restart_fn: Callable[[], bool],
+        pid_identity_matches: bool = True,
+        checkpoint_readable: bool = True,
+        positions_reconstructed_ok: bool = True,
+        candle_tick_persistence_reconciled: bool = True,
     ) -> RecoveryOutcome:
-        """Allowlisted crash recovery: strictly fail-closed unless all 5 safety checks pass."""
+        """Allowlisted crash recovery: fail-closed unless all 10 safety checks pass."""
         assert_supervisor_paper_only()
         ts = now_ist.astimezone(IST_TZ)
         attempt, exceeded = self._record_attempt_and_check_limit("worker_crash", ts)
@@ -293,16 +342,25 @@ class AutonomousOpsSupervisor:
         blockers = []
         if previous_pid_alive:
             blockers.append("PREVIOUS_PID_STILL_ALIVE")
+        if not pid_identity_matches:
+            blockers.append("PID_IDENTITY_MISMATCH_OR_REUSE")
         if not lock_owner_valid:
-            blockers.append("INVALID_LOCK_OWNERSHIP")
+            blockers.append("INVALID_OR_STALE_LOCK_OWNERSHIP")
+        if not checkpoint_readable:
+            blockers.append("CHECKPOINT_UNREADABLE")
         if not ledger_integrity_ok:
             blockers.append("LEDGER_INTEGRITY_FAILED")
-        if not preflight_ok:
-            blockers.append("PREFLIGHT_FAILED")
+        if not positions_reconstructed_ok:
+            blockers.append("POSITIONS_RECONSTRUCTION_FAILED")
         if not checkpoint_idempotent:
             blockers.append("CHECKPOINT_NOT_IDEMPOTENT")
+        if not candle_tick_persistence_reconciled:
+            blockers.append("CANDLE_TICK_PERSISTENCE_UNRECONCILED")
+        if not preflight_ok:
+            blockers.append("PREFLIGHT_FAILED")
 
         if blockers:
+            self.operating_mode = OperatingMode.DEGRADED_SAFE_MODE
             out = RecoveryOutcome(
                 incident_id=incident_id,
                 incident_type=IncidentType.WORKER_CRASH,
@@ -311,7 +369,7 @@ class AutonomousOpsSupervisor:
                 operating_mode=self.operating_mode,
                 attempt_number=attempt,
                 backoff_seconds=0.0,
-                details=f"Restart blocked by safety checks: {', '.join(blockers)}",
+                details=f"Restart blocked -> DEGRADED_SAFE_MODE: {', '.join(blockers)}",
                 timestamp_ist=ts.isoformat(),
             )
             self._append_jsonl(self.incidents_path, out.to_dict())
@@ -326,7 +384,7 @@ class AutonomousOpsSupervisor:
             operating_mode=self.operating_mode,
             attempt_number=attempt,
             backoff_seconds=0.0,
-            details="All 5 safety checks passed; worker restarted cleanly" if restarted else "Restart callback returned False",
+            details="All 10 safety checks passed; worker restarted cleanly" if restarted else "Restart callback returned False",
             timestamp_ist=ts.isoformat(),
         )
         self._append_jsonl(self.incidents_path, out.to_dict())
@@ -378,20 +436,34 @@ class AutonomousOpsSupervisor:
         agent_summaries: dict[str, Any],
         council_decisions: list[dict[str, Any]],
         gate_rejections: dict[str, int],
+        market_session_active: bool = True,
+        entry_window_open: bool = True,
+        safety_restriction_active: bool = False,
     ) -> dict[str, Any] | None:
-        """Run independent diagnostic at 30m and full multi-agent review at 60m without forcing trades."""
+        """Run independent diagnostic at 30m and full multi-agent review at 60m only when eligible."""
         assert_supervisor_paper_only()
+        # Eligibility gate: never trigger during closed market, exit-only/wind-down, degraded/halted, or safety halt
+        if (
+            not market_session_active
+            or not entry_window_open
+            or safety_restriction_active
+            or self.operating_mode != OperatingMode.NORMAL
+        ):
+            return None
+
         now = now_ist.astimezone(IST_TZ)
         last_entry = last_entry_ts_ist.astimezone(IST_TZ)
         minutes_inactive = (now - last_entry).total_seconds() / 60.0
 
         review_level: Literal["DIAGNOSTIC_30M", "FULL_REVIEW_60M"] | None = None
-        if minutes_inactive >= 60.0 and self._inactivity_60m_triggered_for != last_entry:
+        key_60 = f"{last_entry.isoformat()}:FULL_REVIEW_60M"
+        key_30 = f"{last_entry.isoformat()}:DIAGNOSTIC_30M"
+        if minutes_inactive >= 60.0 and key_60 not in self._inactivity_idempotency_keys:
             review_level = "FULL_REVIEW_60M"
-            self._inactivity_60m_triggered_for = last_entry
-        elif minutes_inactive >= 30.0 and self._inactivity_30m_triggered_for != last_entry:
+            self._inactivity_idempotency_keys.add(key_60)
+        elif minutes_inactive >= 30.0 and key_30 not in self._inactivity_idempotency_keys:
             review_level = "DIAGNOSTIC_30M"
-            self._inactivity_30m_triggered_for = last_entry
+            self._inactivity_idempotency_keys.add(key_30)
         else:
             return None
 
@@ -417,6 +489,7 @@ class AutonomousOpsSupervisor:
 
         review = {
             "review_id": f"INACT-{uuid.uuid4().hex[:8]}",
+            "idempotency_key": key_60 if review_level == "FULL_REVIEW_60M" else key_30,
             "session_id": self.session_id,
             "timestamp_ist": now.isoformat(),
             "review_level": review_level,
@@ -488,8 +561,10 @@ class AutonomousOpsSupervisor:
         subsequent_prices: dict[str, float],
         assumed_qty: int = 10,
     ) -> dict[str, Any]:
-        """Evaluate counterfactuals against subsequent prices including intraday friction."""
+        """Evaluate counterfactuals with realistic friction; missing future price is INCOMPLETE (never assumed profitable)."""
         evaluated = 0
+        incomplete = 0
+        invalidated = 0
         correct_dir = 0
         false_positives = 0
         missed_opps = 0
@@ -497,12 +572,19 @@ class AutonomousOpsSupervisor:
 
         for cf in self._counterfactuals:
             sym = cf["symbol"]
-            if sym not in subsequent_prices:
+            if sym not in subsequent_prices or subsequent_prices[sym] is None:
+                incomplete += 1
+                cf["evaluated_outcome"] = {"verdict": "INCOMPLETE_NO_FUTURE_PRICE", "net_pnl_inr": None}
+                details.append({"counterfactual_id": cf["counterfactual_id"], "symbol": sym, **cf["evaluated_outcome"]})
                 continue
+
             exit_px = float(subsequent_prices[sym])
             entry_px = float(cf["market_price"])
+            inv_px = float(cf["invalidation_price"])
             side = "BUY" if cf["proposed_direction"] == "LONG" else "SELL"
             exit_side = "SELL" if side == "BUY" else "BUY"
+
+            stop_hit = (side == "BUY" and exit_px <= inv_px) or (side == "SELL" and exit_px >= inv_px)
             gross = (exit_px - entry_px) * assumed_qty if side == "BUY" else (entry_px - exit_px) * assumed_qty
             friction = (
                 calculate_intraday_costs(price=entry_px, quantity=assumed_qty, side=side).total_friction_inr
@@ -510,13 +592,17 @@ class AutonomousOpsSupervisor:
             )
             net = gross - friction
             evaluated += 1
-            if net > 0:
+            if stop_hit:
+                invalidated += 1
+                false_positives += 1
+                verdict = "INVALIDATED_STOP_HIT"
+            elif net > 0:
                 correct_dir += 1
                 missed_opps += 1
-                verdict = "MISSED_OPPORTUNITY"
+                verdict = "SUCCESSFUL_NET_POSITIVE"
             else:
                 false_positives += 1
-                verdict = "FALSE_POSITIVE_AVOIDED"
+                verdict = "UNSUCCESSFUL_NET_NEGATIVE"
             cf["evaluated_outcome"] = {
                 "subsequent_price": round(exit_px, 2),
                 "gross_pnl_inr": round(gross, 2),
@@ -528,6 +614,8 @@ class AutonomousOpsSupervisor:
 
         return {
             "evaluated_count": evaluated,
+            "incomplete_count": incomplete,
+            "invalidated_count": invalidated,
             "missed_opportunities": missed_opps,
             "false_positives_avoided": false_positives,
             "directional_accuracy_pct": round((correct_dir / evaluated) * 100.0, 2) if evaluated else None,

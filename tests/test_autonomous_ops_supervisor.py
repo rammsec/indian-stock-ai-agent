@@ -269,3 +269,140 @@ def test_counterfactual_separation_eod_learning_and_status_reporting(tmp_path: P
     assert rt["telemetry_fresh"] is False  # 25m old checkpoint must NOT report fresh
     assert rt["ops_supervisor_summary"]["counterfactual_count"] == 1
     assert rt["actual_paper_entries"] == 0
+    sup.close()
+
+
+def test_duplicate_supervisor_missing_subs_pid_reuse_and_counterfactual_states(tmp_path: Path) -> None:
+    # 1. Duplicate supervisor prevention
+    s1 = AutonomousOpsSupervisor(session_id="dup-1", session_dir=tmp_path / "dup", symbols=SYMBOLS)
+    try:
+        with pytest.raises(RuntimeError, match="DUPLICATE_SUPERVISOR_BLOCKED"):
+            AutonomousOpsSupervisor(session_id="dup-2", session_dir=tmp_path / "dup", symbols=SYMBOLS)
+    finally:
+        s1.close()
+    assert not (tmp_path / "dup" / "ops_supervisor.lock").exists()
+
+    # 2. Missing subscriptions fail network recovery
+    s2 = AutonomousOpsSupervisor(session_id="sub-1", session_dir=tmp_path / "sub", symbols=SYMBOLS)
+    t0 = datetime(2026, 12, 15, 10, 0, 0, tzinfo=IST_TZ)
+    r_sub = s2.handle_network_failure(
+        now_ist=t0,
+        reconnect_fn=lambda: True,
+        resubscribe_fn=lambda syms: ["RELIANCE", "TCS"],  # Missing 3 symbols!
+        verify_fresh_ticks_fn=lambda: True,
+    )
+    assert r_sub.recovered is False
+    assert "missing_subs=['BIRLACABLE', 'ITC', 'TATAELXSI']" in r_sub.details
+
+    # 3. PID reuse / unreadable checkpoint blocks crash restart -> DEGRADED_SAFE_MODE
+    r_pid = s2.handle_worker_crash(
+        now_ist=t0 + timedelta(minutes=1),
+        previous_pid_alive=False,
+        lock_owner_valid=True,
+        ledger_integrity_ok=True,
+        preflight_ok=True,
+        checkpoint_idempotent=True,
+        pid_identity_matches=False,
+        checkpoint_readable=False,
+        restart_fn=lambda: True,
+    )
+    assert r_pid.action == RecoveryAction.BLOCKED_SAFETY_CHECK
+    assert s2.operating_mode == OperatingMode.DEGRADED_SAFE_MODE
+    assert "PID_IDENTITY_MISMATCH_OR_REUSE" in r_pid.details
+    assert "CHECKPOINT_UNREADABLE" in r_pid.details
+
+    # 4. Inactivity watchdog suppressed when market closed / entry disabled / degraded
+    assert (
+        s2.evaluate_inactivity_watchdog(
+            now_ist=t0 + timedelta(minutes=90),
+            last_entry_ts_ist=t0,
+            ticks_fresh=True,
+            bars_1m_count=200,
+            bars_5m_count=40,
+            ml_scorer_active=True,
+            agent_summaries={},
+            council_decisions=[],
+            gate_rejections={},
+            market_session_active=False,
+            entry_window_open=False,
+        )
+        is None
+    )
+
+    # 5. Counterfactual explicit outcome states (INCOMPLETE, INVALIDATED, UNSUCCESSFUL)
+    s2.record_counterfactual(
+        symbol="RELIANCE", timestamp_ist=t0, market_price=1500.0, price_source="1m",
+        proposed_direction="LONG", entry_condition="ORB", invalidation_price=1490.0, target_price=1525.0,
+        supporting_evidence=["e1"], contradictory_evidence=[], blocking_gate="ADX", agreeing_agents=[], disagreeing_agents=[],
+    )
+    s2.record_counterfactual(
+        symbol="TCS", timestamp_ist=t0, market_price=3000.0, price_source="1m",
+        proposed_direction="LONG", entry_condition="ORB", invalidation_price=2980.0, target_price=3050.0,
+        supporting_evidence=["e1"], contradictory_evidence=[], blocking_gate="ADX", agreeing_agents=[], disagreeing_agents=[],
+    )
+    ev = s2.evaluate_counterfactual_outcomes(subsequent_prices={"RELIANCE": 1485.0})  # TCS missing!
+    verdicts = {d["symbol"]: d["verdict"] for d in ev["details"]}
+    assert verdicts["RELIANCE"] == "INVALIDATED_STOP_HIT"
+    assert verdicts["TCS"] == "INCOMPLETE_NO_FUTURE_PRICE"
+    assert ev["incomplete_count"] == 1
+    assert ev["invalidated_count"] == 1
+    s2.close()
+
+
+def test_live_paper_runner_stage_b_c_integration_and_baseline_parity(tmp_path: Path) -> None:
+    """Prove integrated LivePaperTradingRunner + AutonomousOpsSupervisor matches baseline exactly."""
+    from trader.data.tick_recorder import OfflineJsonlTickAdapter
+    from trader.timing.live_paper_runner import LivePaperConfig, LivePaperTradingRunner
+
+    # Build 70 minutes of synthetic causal ticks (09:30 -> 10:40 IST) to exercise 30m & 60m inactivity
+    jsonl_path = tmp_path / "ticks.jsonl"
+    base_ts = datetime(2026, 12, 15, 9, 30, 0, tzinfo=IST_TZ)
+    lines = []
+    px = 1000.0
+    for m in range(72):
+        ts = base_ts + timedelta(minutes=m)
+        lines.append(json.dumps({
+            "symbol": "RELIANCE",
+            "ltp": round(px + (m % 3) * 0.1, 2),
+            "timestamp_ist": ts.isoformat(),
+        }))
+    jsonl_path.write_text("\n".join(lines) + "\n", encoding="utf-8")
+
+    cfg = LivePaperConfig(strategy_profile="ORB_BREAKOUT", initial_capital_inr=50000.0)
+
+    # 1. Baseline run (supervisor disabled)
+    out_base = tmp_path / "baseline"
+    r_base = LivePaperTradingRunner(
+        adapter=OfflineJsonlTickAdapter(jsonl_path=jsonl_path),
+        output_dir=out_base,
+        config=cfg,
+        enable_watchdogs=False,
+        enable_ops_supervisor=False,
+    ).run(symbols=["RELIANCE"])
+
+    # 2. Supervised run (supervisor + shadow AI enabled)
+    out_sup = tmp_path / "supervised"
+    r_sup = LivePaperTradingRunner(
+        adapter=OfflineJsonlTickAdapter(jsonl_path=jsonl_path),
+        output_dir=out_sup,
+        config=cfg,
+        enable_watchdogs=False,
+        enable_ops_supervisor=True,
+    ).run(symbols=["RELIANCE"])
+
+    # Exact deterministic baseline parity
+    assert len(r_sup.trades) == len(r_base.trades)
+    assert r_sup.final_cash_inr == r_base.final_cash_inr
+    assert r_sup.final_equity_inr == r_base.final_equity_inr
+    assert r_sup.gate_rejections_count == r_base.gate_rejections_count
+    assert r_sup.bars_1m_evaluated == r_base.bars_1m_evaluated
+
+    # Verify supervisor lifecycle artifacts and clean lock release
+    assert not (out_sup / "ops_supervisor.lock").exists()
+    assert (out_sup / "eod_learning_report.json").exists()
+    assert (out_sup / "inactivity_reviews.jsonl").exists()
+    reviews = [json.loads(l) for l in (out_sup / "inactivity_reviews.jsonl").read_text(encoding="utf-8").splitlines() if l.strip()]
+    levels = {r["review_level"] for r in reviews}
+    assert "DIAGNOSTIC_30M" in levels
+    assert "FULL_REVIEW_60M" in levels
+    assert all(r["forced_trade_attempted"] is False for r in reviews)
