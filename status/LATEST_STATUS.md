@@ -9,9 +9,9 @@
 | **Job** | `BharatAlpha-ForwardPaperSoak-LongOnly` |
 | **Host** | `DESKTOP-SUDH6GV` (Windows 11) |
 | **Session Date (IST)** | `2026-12-14` |
-| **Phase** | **`RUNNING`** (heartbeat `#7`) |
-| **Updated (IST)** | `2026-12-14T12:41:05.118595+05:30` |
-| **Updated (Local)** | `2026-12-14T18:11:05.119271+11:00` |
+| **Phase** | **`RUNNING`** (heartbeat `#8`) |
+| **Updated (IST)** | `2026-12-14T13:11:11.238496+05:30` |
+| **Updated (Local)** | `2026-12-14T18:41:11.238631+11:00` |
 | **Started (IST)** | `2026-12-14T09:10:14.526411+05:30` |
 | **Provider / Profile** | `upstox` / `ORB_BREAKOUT` |
 | **Symbols** | `RELIANCE, TCS, ITC, TATAELXSI, BIRLACABLE` |
@@ -35,7 +35,7 @@
 
 ## Session Artifacts
 
-- Directory exists: `True` | Files: `27` | Parquet files: `0` | Latest write (IST): `2026-12-14T12:41:00.560071+05:30`
+- Directory exists: `True` | Files: `29` | Parquet files: `0` | Latest write (IST): `2026-12-14T13:11:00.630389+05:30`
 
 ## Recent Log Tail (Redacted)
 
