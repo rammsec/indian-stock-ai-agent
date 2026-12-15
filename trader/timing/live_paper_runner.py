@@ -1697,10 +1697,15 @@ class LivePaperTradingRunner:
                                         self._gate_rejections_count += 1
 
         if self.shadow_ai is not None:
-            try:
-                _base_act = "NONE"
-                if self.ml_scorer is not None and len(df) >= 20:
+            _base_act = "NONE"
+            if self.ml_scorer is not None and len(df) >= 20:
+                try:
                     _s_t0 = _perf_counter()
+                    _s_atr = float(
+                        getattr(overlays, "atr_14", None)
+                        or (df["high"] - df["low"]).tail(14).mean()
+                        or 0.0
+                    )
                     _s_feat = {
                         "side_sign": 1.0 if eff_dir == "BULLISH" else -1.0,
                         "adx_14": float(overlays.adx_14 or 0.0),
@@ -1708,7 +1713,7 @@ class LivePaperTradingRunner:
                         "rsi_14_centered": 0.0,
                         "ema_spread_aligned_bps": 0.0,
                         "vwap_z_aligned": 0.0,
-                        "atr_pct_bps": float((overlays.atr_14 or 0.0) / max(bar.close, 1e-6) * 10_000.0),
+                        "atr_pct_bps": float(_s_atr / max(bar.close, 1e-6) * 10_000.0),
                         "body_ratio": abs(bar.close - bar.open) / max(bar.high - bar.low, 1e-6),
                         "mtf_5m_aligned": 1.0 if mtf_5m_trend == eff_dir else 0.0,
                         "orb_breakout_aligned": 1.0 if overlays.orb_state in ("ORB_BREAKOUT_UP", "ORB_BREAKOUT_DOWN") else 0.0,
@@ -1728,6 +1733,9 @@ class LivePaperTradingRunner:
                         baseline_action=_base_act,
                         decision_id=f"{sym}|{ts_close.isoformat()}|BAR_ML",
                     )
+                except Exception:
+                    pass
+            try:
                 self.shadow_ai.evaluate_1m_bar_shadow(
                     symbol=sym,
                     ts_close=ts_close,
@@ -1830,8 +1838,14 @@ class LivePaperTradingRunner:
             sym = tick.symbol.strip().upper()
             ltp_val = float(tick.ltp)
             if not self.aggregator.ingest_tick(tick):
+                expected_date = (
+                    self.session_controller.session_date
+                    if self.session_controller is not None
+                    else (self._active_session_date or self._now_ist().date())
+                )
                 if (
                     self.adapter.provider_name != "offline_replay"
+                    and ts_ist.date() == expected_date
                     and ts_ist.time() >= time(15, 30)
                 ):
                     if self._adapter_stop_attempted_at_ist is None:
