@@ -9,9 +9,9 @@
 | **Job** | `BharatAlpha-ForwardPaperSoak-LongOnly` |
 | **Host** | `DESKTOP-SUDH6GV` (Windows 11) |
 | **Session Date (IST)** | `2026-12-15` |
-| **Phase** | **`RUNNING`** (heartbeat `#1`) |
-| **Updated (IST)** | `2026-12-15T13:35:14.805060+05:30` |
-| **Updated (Local)** | `2026-12-15T19:05:14.805578+11:00` |
+| **Phase** | **`RUNNING`** (heartbeat `#2`) |
+| **Updated (IST)** | `2026-12-15T14:05:20.464750+05:30` |
+| **Updated (Local)** | `2026-12-15T19:35:20.465080+11:00` |
 | **Started (IST)** | `2026-12-15T13:04:58.360055+05:30` |
 | **Provider / Profile** | `upstox` / `ORB_BREAKOUT` |
 | **Symbols** | `RELIANCE, TCS, ITC, TATAELXSI, BIRLACABLE` |
@@ -54,7 +54,7 @@
 
 ## Session Artifacts
 
-- Directory exists: `True` | Files: `48` | Parquet files: `0` | Latest write (IST): `2026-12-15T13:35:00.249874+05:30`
+- Directory exists: `True` | Files: `50` | Parquet files: `0` | Latest write (IST): `2026-12-15T14:05:00.775539+05:30`
 
 ## Post-Session Forward Soak Evaluator
 
