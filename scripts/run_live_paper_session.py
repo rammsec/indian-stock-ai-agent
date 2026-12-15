@@ -166,6 +166,29 @@ def build_cli_parser() -> argparse.ArgumentParser:
         default=None,
         help="Optional single-instance PID lock file path to prevent duplicate runner processes",
     )
+    parser.add_argument(
+        "--enable-exploration-agent",
+        action="store_true",
+        help="Paper-only opt-in: enable PaperExplorationAgent to monitor all signals and generate bounded smaller-sized exploratory paper trades for learning",
+    )
+    parser.add_argument(
+        "--exploration-max-entries",
+        type=int,
+        default=6,
+        help="Maximum daily exploratory paper entries across all symbols (default: 6)",
+    )
+    parser.add_argument(
+        "--exploration-size-scale",
+        type=float,
+        default=0.5,
+        help="Position size scale for exploratory paper entries relative to risk-approved qty (default: 0.5)",
+    )
+    parser.add_argument(
+        "--exploration-inactivity-minutes",
+        type=float,
+        default=15.0,
+        help="Minutes of inactivity before enabling relaxed trend/ORB probe entries (default: 15.0)",
+    )
     return parser
 
 
@@ -352,6 +375,10 @@ def main(argv: list[str] | None = None) -> int:
         auto_direction=(args.central_direction == "AUTO"),
         min_ml_win_prob=args.min_ml_prob,
         short_entry_end_ist=short_cutoff_time,
+        enable_exploration_agent=bool(args.enable_exploration_agent and not args.observation_only),
+        exploration_max_entries_per_day=int(args.exploration_max_entries),
+        exploration_size_scale=float(args.exploration_size_scale),
+        exploration_inactivity_minutes=float(args.exploration_inactivity_minutes),
     )
 
     central_instr: AuthorityInstruction | None = None
