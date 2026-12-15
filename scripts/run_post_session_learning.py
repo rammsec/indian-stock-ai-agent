@@ -155,6 +155,8 @@ def _record_to_council_ledger(
         return 0, 0, 0, 0
 
     ledger = UnifiedPerformanceLedger(ledger_dir)
+    get_prediction = getattr(ledger, "get_prediction", None)
+    get_outcome = getattr(ledger, "get_outcome", None)
     new_preds = 0
     new_outs = 0
     dup_preds = 0
@@ -179,65 +181,71 @@ def _record_to_council_ledger(
         agent_ver = "ml_scored_v1" if ml_prob_f is not None else "rules_v1"
         pred_id = make_prediction_id(agent_id, agent_ver, sym, entry_ts, "INTRADAY_SESSION")
 
-        pred_rec = AgentPredictionRecord(
-            prediction_id=pred_id,
-            agent_id=agent_id,
-            agent_version=agent_ver,
-            pillar="PRICE_ACTION",
-            symbol=sym,
-            prediction_timestamp=entry_ts,
-            data_cutoff_timestamp=entry_ts,
-            observation_date=session_date if len(session_date) == 10 else entry_ts.strftime("%Y-%m-%d"),
-            horizon="INTRADAY_SESSION",
-            direction=direction,
-            probability=ml_prob_f,
-            confidence=ml_prob_f,
-            action_recommendation="BUY" if direction == "BULLISH" else "EXIT",
-            features_and_indicators={
-                "provider": provider,
-                "strategy_profile": profile,
-                "side": side,
-                "entry_price": entry_px,
-                "ml_win_prob": ml_prob_f,
-            },
-            model_or_strategy_version=f"{profile}:{agent_ver}",
-        )
-        if _is_inserted_result(ledger.record_prediction(pred_rec)):
-            new_preds += 1
-        else:
+        if callable(get_prediction) and get_prediction(pred_id) is not None:
             dup_preds += 1
+        else:
+            pred_rec = AgentPredictionRecord(
+                prediction_id=pred_id,
+                agent_id=agent_id,
+                agent_version=agent_ver,
+                pillar="PRICE_ACTION",
+                symbol=sym,
+                prediction_timestamp=entry_ts,
+                data_cutoff_timestamp=entry_ts,
+                observation_date=session_date if len(session_date) == 10 else entry_ts.strftime("%Y-%m-%d"),
+                horizon="INTRADAY_SESSION",
+                direction=direction,
+                probability=ml_prob_f,
+                confidence=ml_prob_f,
+                action_recommendation="BUY" if direction == "BULLISH" else "EXIT",
+                features_and_indicators={
+                    "provider": provider,
+                    "strategy_profile": profile,
+                    "side": side,
+                    "entry_price": entry_px,
+                    "ml_win_prob": ml_prob_f,
+                },
+                model_or_strategy_version=f"{profile}:{agent_ver}",
+            )
+            if _is_inserted_result(ledger.record_prediction(pred_rec)):
+                new_preds += 1
+            else:
+                dup_preds += 1
 
         out_id = make_outcome_id(pred_id, "INTRADAY_SESSION")
-        raw_price_ret_pct = ((exit_px - entry_px) / entry_px) * 100.0
-        actual_dir = (
-            "BULLISH" if exit_px > entry_px else ("BEARISH" if exit_px < entry_px else "NEUTRAL")
-        )
-        out_rec = AgentOutcomeRecord(
-            outcome_id=out_id,
-            prediction_id=pred_id,
-            agent_id=agent_id,
-            agent_version=agent_ver,
-            pillar="PRICE_ACTION",
-            symbol=sym,
-            prediction_timestamp=entry_ts,
-            horizon="INTRADAY_SESSION",
-            maturity_timestamp=exit_ts,
-            evaluated_at=max(exit_ts, datetime.now(IST_TZ)),
-            predicted_direction=direction,
-            predicted_probability=ml_prob_f,
-            actual_direction=actual_dir,
-            actual_return_pct=round(raw_price_ret_pct, 4),
-            is_correct=(net_pnl > 0.0),
-            is_actionable=True,
-            subsequent_trade_pnl_pct=round(ret_pct, 4),
-            subsequent_trade_pnl_inr=round(net_pnl, 2),
-            data_references=(f"exit_reason:{exit_reason}",),
-            outcome_status="MATURED",
-        )
-        if _is_inserted_result(ledger.record_outcome(out_rec)):
-            new_outs += 1
-        else:
+        if callable(get_outcome) and get_outcome(out_id) is not None:
             dup_outs += 1
+        else:
+            raw_price_ret_pct = ((exit_px - entry_px) / entry_px) * 100.0
+            actual_dir = (
+                "BULLISH" if exit_px > entry_px else ("BEARISH" if exit_px < entry_px else "NEUTRAL")
+            )
+            out_rec = AgentOutcomeRecord(
+                outcome_id=out_id,
+                prediction_id=pred_id,
+                agent_id=agent_id,
+                agent_version=agent_ver,
+                pillar="PRICE_ACTION",
+                symbol=sym,
+                prediction_timestamp=entry_ts,
+                horizon="INTRADAY_SESSION",
+                maturity_timestamp=exit_ts,
+                evaluated_at=exit_ts,
+                predicted_direction=direction,
+                predicted_probability=ml_prob_f,
+                actual_direction=actual_dir,
+                actual_return_pct=round(raw_price_ret_pct, 4),
+                is_correct=(net_pnl > 0.0),
+                is_actionable=True,
+                subsequent_trade_pnl_pct=round(ret_pct, 4),
+                subsequent_trade_pnl_inr=round(net_pnl, 2),
+                data_references=(f"exit_reason:{exit_reason}",),
+                outcome_status="MATURED",
+            )
+            if _is_inserted_result(ledger.record_outcome(out_rec)):
+                new_outs += 1
+            else:
+                dup_outs += 1
     return new_preds, new_outs, dup_preds, dup_outs
 
 
