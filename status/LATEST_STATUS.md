@@ -1,4 +1,4 @@
-# BharatAlpha Job Status — `RUNNING`
+# BharatAlpha Job Status — `COMPLETED`
 
 > **Mode**: `TRADING_MODE=PAPER` | `LIVE_ORDERS_ENABLED=false` | `READ_ONLY_MODE=True`
 
@@ -9,26 +9,26 @@
 | **Job** | `BharatAlpha-ForwardPaperSoak-LongOnly` |
 | **Host** | `DESKTOP-SUDH6GV` (Windows 11) |
 | **Session Date (IST)** | `2026-12-15` |
-| **Phase** | **`RUNNING`** (heartbeat `#4`) |
-| **Updated (IST)** | `2026-12-15T15:05:33.915398+05:30` |
-| **Updated (Local)** | `2026-12-15T20:35:33.915446+11:00` |
+| **Phase** | **`COMPLETED`** (heartbeat `#0`) |
+| **Updated (IST)** | `2026-12-15T15:31:15.798993+05:30` |
+| **Updated (Local)** | `2026-12-15T21:01:15.798996+11:00` |
 | **Started (IST)** | `2026-12-15T13:04:58.360055+05:30` |
 | **Provider / Profile** | `upstox` / `ORB_BREAKOUT` |
 | **Symbols** | `RELIANCE, TCS, ITC, TATAELXSI, BIRLACABLE` |
 | **Capital (Paper INR)** | `50000.0` |
 | **Flags** | `observation_only=False`, `dry_run=False` |
-| **Wrapper PID / Exit Code** | `12684` / `None` |
-| **Note** | Periodic 30-minute local status heartbeat |
+| **Wrapper PID / Exit Code** | `12684` / `0` |
+| **Note** | Session finished (exit=0) |
 
 ## Runtime Health Breakdown
 
 | Dimension | State |
 | :--- | :--- |
-| `runner_process_alive` | `True` |
+| `runner_process_alive` | `False` |
 | `live_state_present` | `True` |
-| `fresh_ticks_received` | `False` |
-| `ticks_accepted` | `0` |
-| `bars_1m_evaluated` | `0` |
+| `fresh_ticks_received` | `True` |
+| `ticks_accepted` | `17972` |
+| `bars_1m_evaluated` | `684` |
 | `ml_model_status` | `LOADED_FILE_VERIFIED` |
 | `shadow_council_status` | `ACTIVE_SHADOW (9 agents)` |
 | `post_session_learning_status` | `COMPLETED` |
@@ -38,23 +38,23 @@
 | Metric | Value |
 | :--- | :--- |
 | `session_status` | `COMPLETED` |
-| `ticks_accepted` | `0` |
-| `bars_1m_evaluated` | `0` |
-| `trade_count` | `0` |
+| `ticks_accepted` | `17972` |
+| `bars_1m_evaluated` | `684` |
+| `trade_count` | `8` |
 | `open_positions_count` | `0` |
-| `total_gross_pnl_inr` | `0` |
-| `total_net_pnl_inr` | `0` |
-| `final_equity_inr` | `50000.0` |
-| `final_risk_state` | `ACTIVE` |
-| `gate_rejections_count` | `0` |
-| `max_intraday_drawdown_pct` | `0.0` |
+| `total_gross_pnl_inr` | `-18.5` |
+| `total_net_pnl_inr` | `-74.74` |
+| `final_equity_inr` | `49925.26` |
+| `final_risk_state` | `REDUCING` |
+| `gate_rejections_count` | `9` |
+| `max_intraday_drawdown_pct` | `0.1495` |
 | `authority_audit_verified` | `True` |
 | `risk_audit_verified` | `True` |
 | `ledger_integrity_verified` | `True` |
 
 ## Session Artifacts
 
-- Directory exists: `True` | Files: `54` | Parquet files: `0` | Latest write (IST): `2026-12-15T15:05:00.971234+05:30`
+- Directory exists: `True` | Files: `80` | Parquet files: `20` | Latest write (IST): `2026-12-15T15:31:01.204875+05:30`
 
 ## Post-Session Forward Soak Evaluator
 
@@ -88,29 +88,29 @@
 ## Recent Log Tail (Redacted)
 
 ```text
-[2026-12-15 18:35:06 +11:00] [PREFLIGHT]   "checks": {
-[2026-12-15 18:35:06 +11:00] [PREFLIGHT]     "live_trading_disabled": true,
-[2026-12-15 18:35:06 +11:00] [PREFLIGHT]     "timezone_ist_valid": true,
-[2026-12-15 18:35:06 +11:00] [PREFLIGHT]     "nse_trading_day": true,
-[2026-12-15 18:35:06 +11:00] [PREFLIGHT]     "credentials_valid": true,
-[2026-12-15 18:35:06 +11:00] [PREFLIGHT]     "token_map_valid": true,
-[2026-12-15 18:35:06 +11:00] [PREFLIGHT]     "connectivity_ok": true,
-[2026-12-15 18:35:06 +11:00] [PREFLIGHT]     "clock_synced": true,
-[2026-12-15 18:35:06 +11:00] [PREFLIGHT]     "risk_engine_active": true,
-[2026-12-15 18:35:06 +11:00] [PREFLIGHT]     "storage_writable_and_disk_ok": true,
-[2026-12-15 18:35:06 +11:00] [PREFLIGHT]     "single_instance_lock": true
-[2026-12-15 18:35:06 +11:00] [PREFLIGHT]   },
-[2026-12-15 18:35:06 +11:00] [PREFLIGHT]   "failure_reasons": []
-[2026-12-15 18:35:06 +11:00] [PREFLIGHT] }
-[2026-12-15 18:35:06 +11:00] [INFO] Stage A preflight PASSED.
-[2026-12-15 18:35:12 +11:00] [STATUS] Status report [PREFLIGHT_PASS -> local+telemetry/yoga7i-status]: {"status": "OK", "branch": "telemetry/yoga7i-status", "worktree_dir": "C:\\Users\\ramak\\AppData\\Local\\BharatAlpha\\telemetry-worktree", "committed": true, "commit_sha": "c17a06c", "pushed": true, "phase": "PREFLIGHT_PASS", "updated_at_ist": "2026-12-15T13:05:08.140605+05:30", "local": {"local_status_dir": "C:\\Users\\ramak\\Projects\\indian-stock-ai-agent\\data\\forward_soak\\2026-12-15\\status", "latest_json": "C:\\Users\\ramak\\Projects\\indian-stock-ai-agent\\data\\forward_soak\\2026-12-15\\status\\LATEST_STATUS.json", "latest_md": "C:\\Users\\ramak\\Projects\\indian-stock-ai-agent\\data\\forward_soak\\2026-12-15\\status\\LATEST_STATUS.md", "timestamped_json": "C:\\Users\\ramak\\Projects\\indian-stock-ai-agent\\data\\forward_soak\\2026-12-15\\status\\status_20261215_130508_IST.json", "timestamped_md": "C:\\Users\\ramak\\Projects\\indian-stock-ai-agent\\data\\forward_soak\\2026-12-15\\status\\status_20261215_130508_IST.md", "monitor_log": "C:\\Users\\ramak\\Projects\\indian-stock-ai-agent\\data\\forward_soak\\2026-12-15\\status\\monitor.log"}}
-[2026-12-15 18:35:12 +11:00] [STATUS] Started background 30-min status monitor (PID=26176, mode=local+telemetry/yoga7i-status).
-[2026-12-15 18:35:12 +11:00] [INFO] Launching autonomous paper session (LONG 09:30-14:45 IST, SHORT 09:30-14:00 IST)...
-[2026-12-15 18:35:15 +11:00] [SESSION] {"ts_ist": "2026-12-15T13:05:15.591547+05:30", "event": "upstox_ws_authorized", "trading_mode": "PAPER", "live_orders_enabled": false, "ws_uri_redacted": "wss://wsfeeder-api.upstox.com/market-data-feeder/v3/upstox-developer-api/feeds?requestId=[REDACTED]&code=[REDACTED]
-[2026-12-15 18:35:15 +11:00] [SESSION] {"ts_ist": "2026-12-15T13:05:15.591925+05:30", "event": "upstox_auth_validated", "trading_mode": "PAPER", "live_orders_enabled": false, "user_id_masked": "ANALYTICS_TOKEN", "exchanges": ["NSE"], "is_active": true, "auth_mode": "analytics_ws_authorize_fallback"}
-[2026-12-15 18:35:17 +11:00] [SESSION] {"ts_ist": "2026-12-15T13:05:17.196425+05:30", "event": "upstox_instrument_master_loaded", "trading_mode": "PAPER", "live_orders_enabled": false, "nse_eq_count": 2812, "ambiguous_symbol_count": 0, "source_url": "https://assets.upstox.com/market-quote/instruments/exchange/NSE.json.gz"}
-[2026-12-15 18:35:17 +11:00] [SESSION] {"ts_ist": "2026-12-15T13:05:17.466401+05:30", "event": "upstox_ws_authorized", "trading_mode": "PAPER", "live_orders_enabled": false, "ws_uri_redacted": "wss://wsfeeder-api.upstox.com/market-data-feeder/v3/upstox-developer-api/feeds?requestId=[REDACTED]&code=[REDACTED]
-[2026-12-15 18:35:18 +11:00] [SESSION] {"ts_ist": "2026-12-15T13:05:18.111939+05:30", "event": "upstox_ws_connected", "trading_mode": "PAPER", "live_orders_enabled": false, "attempt": 1, "symbols": ["RELIANCE", "TCS", "ITC", "TATAELXSI", "BIRLACABLE"]}
-[2026-12-15 18:35:18 +11:00] [SESSION] {"ts_ist": "2026-12-15T13:05:18.112784+05:30", "event": "upstox_ws_subscribed", "trading_mode": "PAPER", "live_orders_enabled": false, "mode": "full", "instrument_count": 5, "instrument_keys": ["NSE_EQ|INE002A01018", "NSE_EQ|INE467B01029", "NSE_EQ|INE154A01025", "NSE_EQ|INE670A01012", "NSE_EQ|INE800A01015"]}
-[2026-12-15 18:35:18 +11:00] [SESSION] {"ts_ist": "2026-12-15T13:05:18.113360+05:30", "event": "upstox_market_info", "trading_mode": "PAPER", "live_orders_enabled": false, "segment_status": {"BCD_FO": "NORMAL_OPEN", "BSE_INDEX": "NORMAL_OPEN", "NSE_COM": "NORMAL_OPEN", "BSE_EQ": "NORMAL_OPEN", "MCX_FO": "NORMAL_OPEN", "NCD_FO": "NORMAL_OPEN", "NSE_EG": "NORMAL_OPEN", "NSE_EQ": "NORMAL_OPEN", "BSE_FO": "NORMAL_OPEN", "US_EQ": "NORMAL_CLOSE", "NSE_INDEX": "NORMAL_OPEN", "NSE_FO": "NORMAL_OPEN"}}
+[2026-12-15 21:01:14 +11:00] [LEARN] Traceback (most recent call last):
+[2026-12-15 21:01:14 +11:00] [LEARN]   File "C:\Users\ramak\Projects\indian-stock-ai-agent\scripts\run_post_session_learning.py", line 476, in <module>
+[2026-12-15 21:01:14 +11:00] [LEARN]     raise SystemExit(main())
+[2026-12-15 21:01:14 +11:00] [LEARN]                      ~~~~^^
+[2026-12-15 21:01:14 +11:00] [LEARN]   File "C:\Users\ramak\Projects\indian-stock-ai-agent\scripts\run_post_session_learning.py", line 466, in main
+[2026-12-15 21:01:14 +11:00] [LEARN]     digest = run_post_session_learning(
+[2026-12-15 21:01:14 +11:00] [LEARN]         soak_dir=args.soak_dir,
+[2026-12-15 21:01:14 +11:00] [LEARN]         predictions_path=args.predictions_file if args.predictions_file.exists() else None,
+[2026-12-15 21:01:14 +11:00] [LEARN]         output_dir=args.output_dir or args.soak_dir,
+[2026-12-15 21:01:14 +11:00] [LEARN]     )
+[2026-12-15 21:01:14 +11:00] [LEARN]   File "C:\Users\ramak\Projects\indian-stock-ai-agent\scripts\run_post_session_learning.py", line 317, in run_post_session_learning
+[2026-12-15 21:01:14 +11:00] [LEARN]     ) = _record_to_council_ledger(ledger_dir, ledger_inputs)
+[2026-12-15 21:01:14 +11:00] [LEARN]         ~~~~~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^
+[2026-12-15 21:01:14 +11:00] [LEARN]   File "C:\Users\ramak\Projects\indian-stock-ai-agent\scripts\run_post_session_learning.py", line 237, in _record_to_council_ledger
+[2026-12-15 21:01:14 +11:00] [LEARN]     if _is_inserted_result(ledger.record_outcome(out_rec)):
+[2026-12-15 21:01:14 +11:00] [LEARN]                            ~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^
+[2026-12-15 21:01:14 +11:00] [LEARN]   File "C:\Users\ramak\Projects\indian-stock-ai-agent\backend\council\ledger.py", line 306, in record_outcome
+[2026-12-15 21:01:14 +11:00] [LEARN]     return self._outcomes.append(record, sync_parquet=sync_parquet)
+[2026-12-15 21:01:14 +11:00] [LEARN]            ~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+[2026-12-15 21:01:14 +11:00] [LEARN]   File "C:\Users\ramak\Projects\indian-stock-ai-agent\backend\council\ledger.py", line 153, in append
+[2026-12-15 21:01:14 +11:00] [LEARN]     raise ImmutableRecordConflictError(
+[2026-12-15 21:01:14 +11:00] [LEARN]     ...<2 lines>...
+[2026-12-15 21:01:14 +11:00] [LEARN]     )
+[2026-12-15 21:01:14 +11:00] [LEARN] backend.council.ledger.ImmutableRecordConflictError: Cannot overwrite immutable outcomes record 'out_INTRADAY_SESSION_c796d6668113cd44': existing hash 72c6bf4f8eab != incoming 0c9750106195
+[2026-12-15 21:01:14 +11:00] [INFO] Post-session AI/ML learning exited with code 1.
 ```
