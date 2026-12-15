@@ -9,16 +9,16 @@
 | **Job** | `BharatAlpha-ForwardPaperSoak-LongOnly` |
 | **Host** | `DESKTOP-SUDH6GV` (Windows 11) |
 | **Session Date (IST)** | `2026-12-15` |
-| **Phase** | **`RUNNING`** (heartbeat `#0`) |
-| **Updated (IST)** | `2026-12-15T11:09:24.547783+05:30` |
-| **Updated (Local)** | `2026-12-15T16:39:24.547789+11:00` |
-| **Started (IST)** | `2026-12-15T11:06:32+05:30` |
+| **Phase** | **`RUNNING`** (heartbeat `#1`) |
+| **Updated (IST)** | `2026-12-15T11:36:52.658094+05:30` |
+| **Updated (Local)** | `2026-12-15T17:06:52.658991+11:00` |
+| **Started (IST)** | `2026-12-15T11:06:31.771749+05:30` |
 | **Provider / Profile** | `upstox` / `ORB_BREAKOUT` |
 | **Symbols** | `RELIANCE, TCS, ITC, TATAELXSI, BIRLACABLE` |
 | **Capital (Paper INR)** | `50000.0` |
 | **Flags** | `observation_only=False`, `dry_run=False` |
 | **Wrapper PID / Exit Code** | `11720` / `None` |
-| **Note** | Post-restart verification with PaperExplorationAgent enabled |
+| **Note** | Periodic 30-minute local status heartbeat |
 
 ## Runtime Health Breakdown
 
@@ -54,7 +54,7 @@
 
 ## Session Artifacts
 
-- Directory exists: `True` | Files: `35` | Parquet files: `0` | Latest write (IST): `2026-12-15T11:09:00.146588+05:30`
+- Directory exists: `True` | Files: `38` | Parquet files: `0` | Latest write (IST): `2026-12-15T11:36:00.224434+05:30`
 
 ## Post-Session Forward Soak Evaluator
 
