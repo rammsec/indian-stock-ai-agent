@@ -1,26 +1,110 @@
 {
   "schema_version": "bharatalpha_post_session_learning_v1",
-  "generated_at_ist": "2026-12-14T15:31:14.411142+05:30",
+  "generated_at_ist": "2026-12-15T08:50:34.417555+05:30",
   "trading_mode": "PAPER",
   "live_orders_enabled": false,
-  "sessions_scanned": 1,
-  "total_live_paper_trades": 0,
-  "ledger_newly_recorded_predictions": 0,
-  "ledger_newly_recorded_outcomes": 0,
+  "sessions_scanned": 4,
+  "total_live_paper_trades": 8,
+  "ledger_newly_recorded_predictions": 8,
+  "ledger_newly_recorded_outcomes": 8,
   "ledger_duplicate_predictions_skipped": 0,
   "ledger_duplicate_outcomes_skipped": 0,
   "overall": {
-    "trades": 0,
+    "trades": 8,
     "wins": 0,
     "win_rate_pct": 0.0,
-    "net_pnl_inr": 0.0,
-    "avg_pnl_inr": 0.0,
+    "net_pnl_inr": -165.04,
+    "avg_pnl_inr": -20.63,
     "profit_factor": 0.0
   },
-  "by_side": {},
-  "by_symbol": {},
-  "by_exit_reason": {},
-  "by_daily_ai_alignment": {},
+  "by_side": {
+    "LONG": {
+      "trades": 4,
+      "wins": 0,
+      "win_rate_pct": 0.0,
+      "net_pnl_inr": -67.97,
+      "avg_pnl_inr": -16.99,
+      "profit_factor": 0.0
+    },
+    "SHORT": {
+      "trades": 4,
+      "wins": 0,
+      "win_rate_pct": 0.0,
+      "net_pnl_inr": -97.07,
+      "avg_pnl_inr": -24.27,
+      "profit_factor": 0.0
+    }
+  },
+  "by_symbol": {
+    "BIRLACABLE": {
+      "trades": 1,
+      "wins": 0,
+      "win_rate_pct": 0.0,
+      "net_pnl_inr": -57.45,
+      "avg_pnl_inr": -57.45,
+      "profit_factor": 0.0
+    },
+    "ITC": {
+      "trades": 1,
+      "wins": 0,
+      "win_rate_pct": 0.0,
+      "net_pnl_inr": -20.45,
+      "avg_pnl_inr": -20.45,
+      "profit_factor": 0.0
+    },
+    "RELIANCE": {
+      "trades": 2,
+      "wins": 0,
+      "win_rate_pct": 0.0,
+      "net_pnl_inr": -36.64,
+      "avg_pnl_inr": -18.32,
+      "profit_factor": 0.0
+    },
+    "TATAELXSI": {
+      "trades": 2,
+      "wins": 0,
+      "win_rate_pct": 0.0,
+      "net_pnl_inr": -27.58,
+      "avg_pnl_inr": -13.79,
+      "profit_factor": 0.0
+    },
+    "TCS": {
+      "trades": 2,
+      "wins": 0,
+      "win_rate_pct": 0.0,
+      "net_pnl_inr": -22.92,
+      "avg_pnl_inr": -11.46,
+      "profit_factor": 0.0
+    }
+  },
+  "by_exit_reason": {
+    "STOP_LOSS_HIT": {
+      "trades": 1,
+      "wins": 0,
+      "win_rate_pct": 0.0,
+      "net_pnl_inr": -57.45,
+      "avg_pnl_inr": -57.45,
+      "profit_factor": 0.0
+    },
+    "TRAILING_STOP_HIT": {
+      "trades": 7,
+      "wins": 0,
+      "win_rate_pct": 0.0,
+      "net_pnl_inr": -107.59,
+      "avg_pnl_inr": -15.37,
+      "profit_factor": 0.0
+    }
+  },
+  "by_daily_ai_alignment": {
+    "NO_DAILY_AI_BIAS": {
+      "trades": 8,
+      "wins": 0,
+      "win_rate_pct": 0.0,
+      "net_pnl_inr": -165.04,
+      "avg_pnl_inr": -20.63,
+      "profit_factor": 0.0
+    }
+  },
   "ml_scorer_live_calibration": {
     "scored_trades": 0,
     "recalibration_threshold_trades": 25,
@@ -30,6 +114,6 @@
     "brier_score": null
   },
   "recommendations": [
-    "No completed live paper trades yet. Accumulate live Upstox sessions before adjusting weights."
+    "Accumulated 0/25 ML-scored live trades. Hold existing model weights fixed until 25+ live settled trades are collected to avoid overfitting."
   ]
 }
