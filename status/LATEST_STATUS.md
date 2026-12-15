@@ -1,4 +1,4 @@
-# BharatAlpha Job Status — `RUNNING`
+# BharatAlpha Job Status — `STARTING`
 
 > **Mode**: `TRADING_MODE=PAPER` | `LIVE_ORDERS_ENABLED=false` | `READ_ONLY_MODE=True`
 
@@ -9,22 +9,22 @@
 | **Job** | `BharatAlpha-ForwardPaperSoak-LongOnly` |
 | **Host** | `DESKTOP-SUDH6GV` (Windows 11) |
 | **Session Date (IST)** | `2026-12-15` |
-| **Phase** | **`RUNNING`** (heartbeat `#1`) |
-| **Updated (IST)** | `2026-12-15T09:43:59.875975+05:30` |
-| **Updated (Local)** | `2026-12-15T15:13:59.876281+11:00` |
-| **Started (IST)** | `2026-12-15T09:13:39.460251+05:30` |
+| **Phase** | **`STARTING`** (heartbeat `#0`) |
+| **Updated (IST)** | `2026-12-15T10:06:47.551156+05:30` |
+| **Updated (Local)** | `2026-12-15T15:36:47.551164+11:00` |
+| **Started (IST)** | `2026-12-15T10:06:46.080560+05:30` |
 | **Provider / Profile** | `upstox` / `ORB_BREAKOUT` |
 | **Symbols** | `RELIANCE, TCS, ITC, TATAELXSI, BIRLACABLE` |
 | **Capital (Paper INR)** | `50000.0` |
 | **Flags** | `observation_only=False`, `dry_run=False` |
-| **Wrapper PID / Exit Code** | `19824` / `None` |
-| **Note** | Periodic 30-minute local status heartbeat |
+| **Wrapper PID / Exit Code** | `28132` / `None` |
+| **Note** | Wrapper initialized; starting Stage A preflight |
 
 ## Runtime Health Breakdown
 
 | Dimension | State |
 | :--- | :--- |
-| `runner_process_alive` | `True` |
+| `runner_process_alive` | `False` |
 | `live_state_present` | `True` |
 | `fresh_ticks_received` | `False` |
 | `ticks_accepted` | `0` |
@@ -54,7 +54,7 @@
 
 ## Session Artifacts
 
-- Directory exists: `True` | Files: `21` | Parquet files: `0` | Latest write (IST): `2026-12-15T09:43:00.552628+05:30`
+- Directory exists: `True` | Files: `23` | Parquet files: `0` | Latest write (IST): `2026-12-15T10:06:00.423299+05:30`
 
 ## Post-Session Forward Soak Evaluator
 
@@ -88,9 +88,6 @@
 ## Recent Log Tail (Redacted)
 
 ```text
-[2026-12-15 14:43:49 +11:00] [PREFLIGHT]   "failure_reasons": []
-[2026-12-15 14:43:49 +11:00] [PREFLIGHT] }
-[2026-12-15 14:43:49 +11:00] [INFO] Stage A preflight PASSED.
 [2026-12-15 14:43:57 +11:00] [STATUS] Status report [PREFLIGHT_PASS -> local+telemetry/yoga7i-status]: {"status": "OK", "branch": "telemetry/yoga7i-status", "worktree_dir": "C:\\Users\\ramak\\AppData\\Local\\BharatAlpha\\telemetry-worktree", "committed": true, "commit_sha": "9100995", "pushed": true, "phase": "PREFLIGHT_PASS", "updated_at_ist": "2026-12-15T09:13:51.877566+05:30", "local": {"local_status_dir": "C:\\Users\\ramak\\Projects\\indian-stock-ai-agent\\data\\forward_soak\\2026-12-15\\status", "latest_json": "C:\\Users\\ramak\\Projects\\indian-stock-ai-agent\\data\\forward_soak\\2026-12-15\\status\\LATEST_STATUS.json", "latest_md": "C:\\Users\\ramak\\Projects\\indian-stock-ai-agent\\data\\forward_soak\\2026-12-15\\status\\LATEST_STATUS.md", "timestamped_json": "C:\\Users\\ramak\\Projects\\indian-stock-ai-agent\\data\\forward_soak\\2026-12-15\\status\\status_20261215_091351_IST.json", "timestamped_md": "C:\\Users\\ramak\\Projects\\indian-stock-ai-agent\\data\\forward_soak\\2026-12-15\\status\\status_20261215_091351_IST.md", "monitor_log": "C:\\Users\\ramak\\Projects\\indian-stock-ai-agent\\data\\forward_soak\\2026-12-15\\status\\monitor.log"}}
 [2026-12-15 14:43:57 +11:00] [STATUS] Started background 30-min status monitor (PID=28376, mode=local+telemetry/yoga7i-status).
 [2026-12-15 14:43:57 +11:00] [INFO] Launching autonomous paper session (LONG 09:30-14:45 IST, SHORT 09:30-14:00 IST)...
@@ -113,4 +110,7 @@
 [2026-12-15 14:45:00 +11:00] [SESSION] {"ts_ist": "2026-12-15T09:15:00.211249+05:30", "event": "upstox_market_info", "trading_mode": "PAPER", "live_orders_enabled": false, "segment_status": {"BCD_FO": "NORMAL_OPEN", "BSE_INDEX": "PRE_OPEN_END", "NSE_COM": "NORMAL_OPEN", "BSE_EQ": "PRE_OPEN_END", "MCX_FO": "NORMAL_OPEN", "NCD_FO": "NORMAL_OPEN", "MCX_INDEX": "NORMAL_OPEN", "NSE_EG": "NORMAL_OPEN", "NSE_EQ": "NORMAL_OPEN", "BSE_FO": "NORMAL_OPEN", "US_EQ": "NORMAL_CLOSE", "NSE_INDEX": "NORMAL_OPEN", "NSE_FO": "NORMAL_OPEN"}}
 [2026-12-15 14:45:00 +11:00] [SESSION] {"ts_ist": "2026-12-15T09:15:00.274776+05:30", "event": "upstox_market_info", "trading_mode": "PAPER", "live_orders_enabled": false, "segment_status": {"BCD_FO": "NORMAL_OPEN", "BSE_INDEX": "PRE_OPEN_END", "NSE_COM": "NORMAL_OPEN", "BSE_EQ": "NORMAL_OPEN", "MCX_FO": "NORMAL_OPEN", "NCD_FO": "NORMAL_OPEN", "MCX_INDEX": "NORMAL_OPEN", "NSE_EG": "NORMAL_OPEN", "NSE_EQ": "NORMAL_OPEN", "BSE_FO": "NORMAL_OPEN", "US_EQ": "NORMAL_CLOSE", "NSE_INDEX": "NORMAL_OPEN", "NSE_FO": "NORMAL_OPEN"}}
 [2026-12-15 14:45:00 +11:00] [SESSION] {"ts_ist": "2026-12-15T09:15:00.298022+05:30", "event": "upstox_market_info", "trading_mode": "PAPER", "live_orders_enabled": false, "segment_status": {"BCD_FO": "NORMAL_OPEN", "BSE_INDEX": "NORMAL_OPEN", "NSE_COM": "NORMAL_OPEN", "BSE_EQ": "NORMAL_OPEN", "MCX_FO": "NORMAL_OPEN", "NCD_FO": "NORMAL_OPEN", "MCX_INDEX": "NORMAL_OPEN", "NSE_EG": "NORMAL_OPEN", "NSE_EQ": "NORMAL_OPEN", "BSE_FO": "NORMAL_OPEN", "US_EQ": "NORMAL_CLOSE", "NSE_INDEX": "NORMAL_OPEN", "NSE_FO": "NORMAL_OPEN"}}
+[2026-12-15 15:36:46 +11:00] [INFO] BharatAlpha Forward Soak Wrapper started. IST=2026-12-15T10:06:46.080560+05:30 Date=2026-12-15 Provider=upstox Profile=ORB_BREAKOUT ObservationOnly=False
+[2026-12-15 15:36:46 +11:00] [INFO] Reversible sleep guard enabled (SetThreadExecutionState ES_CONTINUOUS | ES_SYSTEM_REQUIRED).
+[2026-12-15 15:36:46 +11:00] [INFO] Loaded encrypted DPAPI broker credentials into process environment (values redacted).
 ```

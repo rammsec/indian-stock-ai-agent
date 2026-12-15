@@ -1,14 +1,14 @@
 {
   "schema_version": "bharatalpha_soak_status_v1",
-  "updated_at_ist": "2026-12-15T09:43:59.875975+05:30",
-  "updated_at_local": "2026-12-15T15:13:59.876281+11:00",
-  "started_at_ist": "2026-12-15T09:13:39.460251+05:30",
+  "updated_at_ist": "2026-12-15T10:06:47.551156+05:30",
+  "updated_at_local": "2026-12-15T15:36:47.551164+11:00",
+  "started_at_ist": "2026-12-15T10:06:46.080560+05:30",
   "host": "DESKTOP-SUDH6GV",
   "os": "Windows 11",
   "job_name": "BharatAlpha-ForwardPaperSoak-LongOnly",
   "session_date": "2026-12-15",
-  "phase": "RUNNING",
-  "heartbeat_seq": 1,
+  "phase": "STARTING",
+  "heartbeat_seq": 0,
   "trading_mode": "PAPER",
   "live_orders_enabled": false,
   "live_trading_enabled": false,
@@ -25,17 +25,17 @@
   "capital_inr": 50000.0,
   "observation_only": false,
   "dry_run": false,
-  "wrapper_pid": 19824,
+  "wrapper_pid": 28132,
   "exit_code": null,
-  "note": "Periodic 30-minute local status heartbeat",
+  "note": "Wrapper initialized; starting Stage A preflight",
   "runtime_health": {
     "wrapper_process_alive": true,
-    "runner_process_alive": true,
+    "runner_process_alive": false,
     "publisher_process_alive": true,
-    "runner_process_identity_verified": true,
-    "wrapper_pid": 19824,
-    "runner_pid": 6180,
-    "publisher_pid": 14260,
+    "runner_process_identity_verified": false,
+    "wrapper_pid": 28132,
+    "runner_pid": null,
+    "publisher_pid": 19324,
     "supervisor_health": "ACTIVE",
     "live_state_present": true,
     "telemetry_fresh": true,
@@ -203,8 +203,8 @@
     "ops_supervisor_summary": {
       "operating_mode": "NORMAL",
       "recovery_attempts": 0,
-      "inactivity_reviews": 0,
-      "latest_inactivity_classification": null,
+      "inactivity_reviews": 1,
+      "latest_inactivity_classification": "GENUINE_ABSENCE_OF_OPPORTUNITIES",
       "counterfactual_count": 0
     },
     "post_session_learning_status": "COMPLETED"
@@ -212,9 +212,9 @@
   "preflight": null,
   "session_artifacts": {
     "exists": true,
-    "file_count": 21,
+    "file_count": 23,
     "parquet_files": 0,
-    "latest_mtime_ist": "2026-12-15T09:43:00.552628+05:30"
+    "latest_mtime_ist": "2026-12-15T10:06:00.423299+05:30"
   },
   "live_paper_state": {
     "session_date": "2026-12-15",
@@ -278,9 +278,6 @@
     "ready_for_recalibration": false
   },
   "recent_log_tail": [
-    "[2026-12-15 14:43:49 +11:00] [PREFLIGHT]   \"failure_reasons\": []",
-    "[2026-12-15 14:43:49 +11:00] [PREFLIGHT] }",
-    "[2026-12-15 14:43:49 +11:00] [INFO] Stage A preflight PASSED.",
     "[2026-12-15 14:43:57 +11:00] [STATUS] Status report [PREFLIGHT_PASS -> local+telemetry/yoga7i-status]: {\"status\": \"OK\", \"branch\": \"telemetry/yoga7i-status\", \"worktree_dir\": \"C:\\\\Users\\\\ramak\\\\AppData\\\\Local\\\\BharatAlpha\\\\telemetry-worktree\", \"committed\": true, \"commit_sha\": \"9100995\", \"pushed\": true, \"phase\": \"PREFLIGHT_PASS\", \"updated_at_ist\": \"2026-12-15T09:13:51.877566+05:30\", \"local\": {\"local_status_dir\": \"C:\\\\Users\\\\ramak\\\\Projects\\\\indian-stock-ai-agent\\\\data\\\\forward_soak\\\\2026-12-15\\\\status\", \"latest_json\": \"C:\\\\Users\\\\ramak\\\\Projects\\\\indian-stock-ai-agent\\\\data\\\\forward_soak\\\\2026-12-15\\\\status\\\\LATEST_STATUS.json\", \"latest_md\": \"C:\\\\Users\\\\ramak\\\\Projects\\\\indian-stock-ai-agent\\\\data\\\\forward_soak\\\\2026-12-15\\\\status\\\\LATEST_STATUS.md\", \"timestamped_json\": \"C:\\\\Users\\\\ramak\\\\Projects\\\\indian-stock-ai-agent\\\\data\\\\forward_soak\\\\2026-12-15\\\\status\\\\status_20261215_091351_IST.json\", \"timestamped_md\": \"C:\\\\Users\\\\ramak\\\\Projects\\\\indian-stock-ai-agent\\\\data\\\\forward_soak\\\\2026-12-15\\\\status\\\\status_20261215_091351_IST.md\", \"monitor_log\": \"C:\\\\Users\\\\ramak\\\\Projects\\\\indian-stock-ai-agent\\\\data\\\\forward_soak\\\\2026-12-15\\\\status\\\\monitor.log\"}}",
     "[2026-12-15 14:43:57 +11:00] [STATUS] Started background 30-min status monitor (PID=28376, mode=local+telemetry/yoga7i-status).",
     "[2026-12-15 14:43:57 +11:00] [INFO] Launching autonomous paper session (LONG 09:30-14:45 IST, SHORT 09:30-14:00 IST)...",
@@ -302,6 +299,9 @@
     "[2026-12-15 14:45:00 +11:00] [SESSION] {\"ts_ist\": \"2026-12-15T09:15:00.202003+05:30\", \"event\": \"upstox_market_info\", \"trading_mode\": \"PAPER\", \"live_orders_enabled\": false, \"segment_status\": {\"BCD_FO\": \"NORMAL_OPEN\", \"BSE_INDEX\": \"PRE_OPEN_END\", \"NSE_COM\": \"NORMAL_OPEN\", \"BSE_EQ\": \"PRE_OPEN_END\", \"MCX_FO\": \"NORMAL_OPEN\", \"NCD_FO\": \"NORMAL_OPEN\", \"MCX_INDEX\": \"NORMAL_OPEN\", \"NSE_EG\": \"NORMAL_OPEN\", \"NSE_EQ\": \"NORMAL_OPEN\", \"BSE_FO\": \"NORMAL_OPEN\", \"US_EQ\": \"NORMAL_CLOSE\", \"NSE_INDEX\": \"PRE_OPEN_END\", \"NSE_FO\": \"NORMAL_OPEN\"}}",
     "[2026-12-15 14:45:00 +11:00] [SESSION] {\"ts_ist\": \"2026-12-15T09:15:00.211249+05:30\", \"event\": \"upstox_market_info\", \"trading_mode\": \"PAPER\", \"live_orders_enabled\": false, \"segment_status\": {\"BCD_FO\": \"NORMAL_OPEN\", \"BSE_INDEX\": \"PRE_OPEN_END\", \"NSE_COM\": \"NORMAL_OPEN\", \"BSE_EQ\": \"PRE_OPEN_END\", \"MCX_FO\": \"NORMAL_OPEN\", \"NCD_FO\": \"NORMAL_OPEN\", \"MCX_INDEX\": \"NORMAL_OPEN\", \"NSE_EG\": \"NORMAL_OPEN\", \"NSE_EQ\": \"NORMAL_OPEN\", \"BSE_FO\": \"NORMAL_OPEN\", \"US_EQ\": \"NORMAL_CLOSE\", \"NSE_INDEX\": \"NORMAL_OPEN\", \"NSE_FO\": \"NORMAL_OPEN\"}}",
     "[2026-12-15 14:45:00 +11:00] [SESSION] {\"ts_ist\": \"2026-12-15T09:15:00.274776+05:30\", \"event\": \"upstox_market_info\", \"trading_mode\": \"PAPER\", \"live_orders_enabled\": false, \"segment_status\": {\"BCD_FO\": \"NORMAL_OPEN\", \"BSE_INDEX\": \"PRE_OPEN_END\", \"NSE_COM\": \"NORMAL_OPEN\", \"BSE_EQ\": \"NORMAL_OPEN\", \"MCX_FO\": \"NORMAL_OPEN\", \"NCD_FO\": \"NORMAL_OPEN\", \"MCX_INDEX\": \"NORMAL_OPEN\", \"NSE_EG\": \"NORMAL_OPEN\", \"NSE_EQ\": \"NORMAL_OPEN\", \"BSE_FO\": \"NORMAL_OPEN\", \"US_EQ\": \"NORMAL_CLOSE\", \"NSE_INDEX\": \"NORMAL_OPEN\", \"NSE_FO\": \"NORMAL_OPEN\"}}",
-    "[2026-12-15 14:45:00 +11:00] [SESSION] {\"ts_ist\": \"2026-12-15T09:15:00.298022+05:30\", \"event\": \"upstox_market_info\", \"trading_mode\": \"PAPER\", \"live_orders_enabled\": false, \"segment_status\": {\"BCD_FO\": \"NORMAL_OPEN\", \"BSE_INDEX\": \"NORMAL_OPEN\", \"NSE_COM\": \"NORMAL_OPEN\", \"BSE_EQ\": \"NORMAL_OPEN\", \"MCX_FO\": \"NORMAL_OPEN\", \"NCD_FO\": \"NORMAL_OPEN\", \"MCX_INDEX\": \"NORMAL_OPEN\", \"NSE_EG\": \"NORMAL_OPEN\", \"NSE_EQ\": \"NORMAL_OPEN\", \"BSE_FO\": \"NORMAL_OPEN\", \"US_EQ\": \"NORMAL_CLOSE\", \"NSE_INDEX\": \"NORMAL_OPEN\", \"NSE_FO\": \"NORMAL_OPEN\"}}"
+    "[2026-12-15 14:45:00 +11:00] [SESSION] {\"ts_ist\": \"2026-12-15T09:15:00.298022+05:30\", \"event\": \"upstox_market_info\", \"trading_mode\": \"PAPER\", \"live_orders_enabled\": false, \"segment_status\": {\"BCD_FO\": \"NORMAL_OPEN\", \"BSE_INDEX\": \"NORMAL_OPEN\", \"NSE_COM\": \"NORMAL_OPEN\", \"BSE_EQ\": \"NORMAL_OPEN\", \"MCX_FO\": \"NORMAL_OPEN\", \"NCD_FO\": \"NORMAL_OPEN\", \"MCX_INDEX\": \"NORMAL_OPEN\", \"NSE_EG\": \"NORMAL_OPEN\", \"NSE_EQ\": \"NORMAL_OPEN\", \"BSE_FO\": \"NORMAL_OPEN\", \"US_EQ\": \"NORMAL_CLOSE\", \"NSE_INDEX\": \"NORMAL_OPEN\", \"NSE_FO\": \"NORMAL_OPEN\"}}",
+    "[2026-12-15 15:36:46 +11:00] [INFO] BharatAlpha Forward Soak Wrapper started. IST=2026-12-15T10:06:46.080560+05:30 Date=2026-12-15 Provider=upstox Profile=ORB_BREAKOUT ObservationOnly=False",
+    "[2026-12-15 15:36:46 +11:00] [INFO] Reversible sleep guard enabled (SetThreadExecutionState ES_CONTINUOUS | ES_SYSTEM_REQUIRED).",
+    "[2026-12-15 15:36:46 +11:00] [INFO] Loaded encrypted DPAPI broker credentials into process environment (values redacted)."
   ]
 }
