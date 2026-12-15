@@ -69,6 +69,15 @@ param(
     [switch]$AllowShortUntil1400,
 
     [Parameter()]
+    [switch]$EnableExplorationAgent,
+
+    [Parameter()]
+    [int]$ExplorationMaxEntries = 6,
+
+    [Parameter()]
+    [double]$ExplorationSizeScale = 0.5,
+
+    [Parameter()]
     [switch]$DryRun,
 
     [Parameter()]
@@ -438,6 +447,13 @@ print(json.dumps({
     }
     if ($null -ne $MinMlProb) {
         $baseArgs += @("--min-ml-prob", ([string]$MinMlProb))
+    }
+    if ($EnableExplorationAgent -and -not $ObservationOnly) {
+        $baseArgs += @(
+            "--enable-exploration-agent",
+            "--exploration-max-entries", ([string]$ExplorationMaxEntries),
+            "--exploration-size-scale", ([string]$ExplorationSizeScale)
+        )
     }
 
     # -----------------------------------------------------------------------

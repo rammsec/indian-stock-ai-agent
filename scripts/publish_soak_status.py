@@ -404,6 +404,15 @@ def build_status_payload(
         if (ml_model_path is not None and ml_model_path.exists() and ml_model_path.is_file())
         else ("MISSING_FILE" if ml_model_path is not None else "NOT_CONFIGURED")
     )
+    exploration_summary = (
+        _safe_load_json(session_dir / "paper_exploration_summary.json") if session_dir else None
+    )
+    exploration_status = (
+        f"ACTIVE (executed={exploration_summary.get('proposals_executed', 0)}/{exploration_summary.get('proposals_made', 0)})"
+        if isinstance(exploration_summary, dict) and exploration_summary.get("enabled")
+        else "DISABLED"
+    )
+
     runtime_health: dict[str, Any] = {
         "wrapper_process_alive": wrapper_alive,
         "runner_process_alive": runner_alive,
@@ -425,6 +434,8 @@ def build_status_payload(
         "shadow_council_status": f"ACTIVE_SHADOW ({active_agent_count} agents)" if active_agent_count > 0 else "IDLE_SHADOW",
         "shadow_ai_summary": ai_shadow_summary,
         "ops_supervisor_summary": ops_summary,
+        "exploration_agent_status": exploration_status,
+        "exploration_agent_summary": exploration_summary,
         "post_session_learning_status": "COMPLETED" if learning_digest_raw else "PENDING_POST_SESSION",
     }
 
