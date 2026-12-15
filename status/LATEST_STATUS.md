@@ -1,4 +1,4 @@
-# BharatAlpha Job Status — `FAILED`
+# BharatAlpha Job Status — `STARTING`
 
 > **Mode**: `TRADING_MODE=PAPER` | `LIVE_ORDERS_ENABLED=false` | `READ_ONLY_MODE=True`
 
@@ -8,53 +8,34 @@
 | :--- | :--- |
 | **Job** | `BharatAlpha-ForwardPaperSoak-LongOnly` |
 | **Host** | `DESKTOP-SUDH6GV` (Windows 11) |
-| **Session Date (IST)** | `2026-12-14` |
-| **Phase** | **`FAILED`** (heartbeat `#0`) |
-| **Updated (IST)** | `2026-12-14T15:31:18.433572+05:30` |
-| **Updated (Local)** | `2026-12-14T21:01:18.433580+11:00` |
-| **Started (IST)** | `2026-12-14T14:40:43.837871+05:30` |
+| **Session Date (IST)** | `2026-12-15` |
+| **Phase** | **`STARTING`** (heartbeat `#0`) |
+| **Updated (IST)** | `2026-12-15T08:50:05.431665+05:30` |
+| **Updated (Local)** | `2026-12-15T14:20:05.431669+11:00` |
+| **Started (IST)** | `2026-12-15T08:50:02.392306+05:30` |
 | **Provider / Profile** | `upstox` / `ORB_BREAKOUT` |
 | **Symbols** | `RELIANCE, TCS, ITC, TATAELXSI, BIRLACABLE` |
 | **Capital (Paper INR)** | `50000.0` |
 | **Flags** | `observation_only=False`, `dry_run=False` |
-| **Wrapper PID / Exit Code** | `8800` / `1` |
-| **Note** | Wrapper exited unexpectedly before terminal status |
+| **Wrapper PID / Exit Code** | `8196` / `None` |
+| **Note** | Wrapper initialized; starting Stage A preflight |
 
 ## Runtime Health Breakdown
 
 | Dimension | State |
 | :--- | :--- |
-| `runner_process_alive` | `True` |
-| `live_state_present` | `True` |
-| `fresh_ticks_received` | `True` |
-| `ticks_accepted` | `6110` |
-| `bars_1m_evaluated` | `241` |
+| `runner_process_alive` | `False` |
+| `live_state_present` | `False` |
+| `fresh_ticks_received` | `False` |
+| `ticks_accepted` | `0` |
+| `bars_1m_evaluated` | `0` |
 | `ml_model_status` | `LOADED_FILE_VERIFIED` |
-| `shadow_council_status` | `ACTIVE_SHADOW (8 agents)` |
+| `shadow_council_status` | `IDLE_SHADOW` |
 | `post_session_learning_status` | `COMPLETED` |
-
-## Live Paper Session State (`live_paper_state.json`)
-
-| Metric | Value |
-| :--- | :--- |
-| `session_status` | `COMPLETED` |
-| `ticks_accepted` | `6110` |
-| `bars_1m_evaluated` | `241` |
-| `trade_count` | `0` |
-| `open_positions_count` | `0` |
-| `total_gross_pnl_inr` | `0` |
-| `total_net_pnl_inr` | `0` |
-| `final_equity_inr` | `50000.0` |
-| `final_risk_state` | `REDUCING` |
-| `gate_rejections_count` | `0` |
-| `max_intraday_drawdown_pct` | `0.0` |
-| `authority_audit_verified` | `True` |
-| `risk_audit_verified` | `True` |
-| `ledger_integrity_verified` | `True` |
 
 ## Session Artifacts
 
-- Directory exists: `True` | Files: `69` | Parquet files: `20` | Latest write (IST): `2026-12-14T15:31:00.943222+05:30`
+- Directory exists: `True` | Files: `0` | Parquet files: `0` | Latest write (IST): `None`
 
 ## Post-Session Forward Soak Evaluator
 
@@ -88,29 +69,11 @@
 ## Recent Log Tail (Redacted)
 
 ```text
-[2026-12-14 21:01:14 +11:00] [LEARN]   "overall": {
-[2026-12-14 21:01:14 +11:00] [LEARN]     "trades": 0,
-[2026-12-14 21:01:14 +11:00] [LEARN]     "wins": 0,
-[2026-12-14 21:01:14 +11:00] [LEARN]     "win_rate_pct": 0.0,
-[2026-12-14 21:01:14 +11:00] [LEARN]     "net_pnl_inr": 0.0,
-[2026-12-14 21:01:14 +11:00] [LEARN]     "avg_pnl_inr": 0.0,
-[2026-12-14 21:01:14 +11:00] [LEARN]     "profit_factor": 0.0
-[2026-12-14 21:01:14 +11:00] [LEARN]   },
-[2026-12-14 21:01:14 +11:00] [LEARN]   "by_side": {},
-[2026-12-14 21:01:14 +11:00] [LEARN]   "by_symbol": {},
-[2026-12-14 21:01:14 +11:00] [LEARN]   "by_exit_reason": {},
-[2026-12-14 21:01:14 +11:00] [LEARN]   "by_daily_ai_alignment": {},
-[2026-12-14 21:01:14 +11:00] [LEARN]   "ml_scorer_live_calibration": {
-[2026-12-14 21:01:14 +11:00] [LEARN]     "scored_trades": 0,
-[2026-12-14 21:01:14 +11:00] [LEARN]     "recalibration_threshold_trades": 25,
-[2026-12-14 21:01:14 +11:00] [LEARN]     "ready_for_walkforward_recalibration": false,
-[2026-12-14 21:01:14 +11:00] [LEARN]     "avg_predicted_win_prob": null,
-[2026-12-14 21:01:14 +11:00] [LEARN]     "actual_win_rate": null,
-[2026-12-14 21:01:14 +11:00] [LEARN]     "brier_score": null
-[2026-12-14 21:01:14 +11:00] [LEARN]   },
-[2026-12-14 21:01:14 +11:00] [LEARN]   "recommendations": [
-[2026-12-14 21:01:14 +11:00] [LEARN]     "No completed live paper trades yet. Accumulate live Upstox sessions before adjusting weights."
-[2026-12-14 21:01:14 +11:00] [LEARN]   ]
-[2026-12-14 21:01:14 +11:00] [LEARN] }
-[2026-12-14 21:01:15 +11:00] [INFO] Post-session AI/ML learning exited with code [2026-12-14 21:01:14 +11:00] [LEARN] { [2026-12-14 21:01:14 +11:00] [LEARN]   "schema_version": "bharatalpha_post_session_learning_v1", [2026-12-14 21:01:14 +11:00] [LEARN]   "generated_at_ist": "2026-12-14T15:31:14.411142+05:30", [2026-12-14 21:01:14 +11:00] [LEARN]   "trading_mode": "PAPER", [2026-12-14 21:01:14 +11:00] [LEARN]   "live_orders_enabled": false, [2026-12-14 21:01:14 +11:00] [LEARN]   "sessions_scanned": 1, [2026-12-14 21:01:14 +11:00] [LEARN]   "total_live_paper_trades": 0, [2026-12-14 21:01:14 +11:00] [LEARN]   "ledger_newly_recorded_predictions": 0, [2026-12-14 21:01:14 +11:00] [LEARN]   "ledger_newly_recorded_outcomes": 0, [2026-12-14 21:01:14 +11:00] [LEARN]   "ledger_duplicate_predictions_skipped": 0, [2026-12-14 21:01:14 +11:00] [LEARN]   "ledger_duplicate_outcomes_skipped": 0, [2026-12-14 21:01:14 +11:00] [LEARN]   "overall": { [2026-12-14 21:01:14 +11:00] [LEARN]     "trades": 0, [2026-12-14 21:01:14 +11:00] [LEARN]     "wins": 0, [2026-12-14 21:01:14 +11:00] [LEARN]     "win_rate_pct": 0.0, [2026-12-14 21:01:14 +11:00] [LEARN]     "net_pnl_inr": 0.0, [2026-12-14 21:01:14 +11:00] [LEARN]     "avg_pnl_inr": 0.0, [2026-12-14 21:01:14 +11:00] [LEARN]     "profit_factor": 0.0 [2026-12-14 21:01:14 +11:00] [LEARN]   }, [2026-12-14 21:01:14 +11:00] [LEARN]   "by_side": {}, [2026-12-14 21:01:14 +11:00] [LEARN]   "by_symbol": {}, [2026-12-14 21:01:14 +11:00] [LEARN]   "by_exit_reason": {}, [2026-12-14 21:01:14 +11:00] [LEARN]   "by_daily_ai_alignment": {}, [2026-12-14 21:01:14 +11:00] [LEARN]   "ml_scorer_live_calibration": { [2026-12-14 21:01:14 +11:00] [LEARN]     "scored_trades": 0, [2026-12-14 21:01:14 +11:00] [LEARN]     "recalibration_threshold_trades": 25, [2026-12-14 21:01:14 +11:00] [LEARN]     "ready_for_walkforward_recalibration": false, [2026-12-14 21:01:14 +11:00] [LEARN]     "avg_predicted_win_prob": null, [2026-12-14 21:01:14 +11:00] [LEARN]     "actual_win_rate": null, [2026-12-14 21:01:14 +11:00] [LEARN]     "brier_score": null [2026-12-14 21:01:14 +11:00] [LEARN]   }, [2026-12-14 21:01:14 +11:00] [LEARN]   "recommendations": [ [2026-12-14 21:01:14 +11:00] [LEARN]     "No completed live paper trades yet. Accumulate live Upstox sessions before adjusting weights." [2026-12-14 21:01:14 +11:00] [LEARN]   ] [2026-12-14 21:01:14 +11:00] [LEARN] } 0.
+﻿[2026-12-15 13:20:02 +11:00] [INFO] BharatAlpha Forward Soak Wrapper started. IST=2026-12-15T07:50:02.511337+05:30 Date=2026-12-15 Provider=upstox Profile=ORB_BREAKOUT ObservationOnly=False
+[2026-12-15 13:20:02 +11:00] [INFO] Reversible sleep guard enabled (SetThreadExecutionState ES_CONTINUOUS | ES_SYSTEM_REQUIRED).
+[2026-12-15 13:20:02 +11:00] [INFO] Current IST time (2026-12-15T07:50:02.511337+05:30) is outside the 08:30-09:25 IST launch window (DST-safe dual-trigger guard). Exiting cleanly.
+[2026-12-15 13:20:02 +11:00] [INFO] Restored normal Windows sleep state (ES_CONTINUOUS).
+[2026-12-15 14:20:02 +11:00] [INFO] BharatAlpha Forward Soak Wrapper started. IST=2026-12-15T08:50:02.392306+05:30 Date=2026-12-15 Provider=upstox Profile=ORB_BREAKOUT ObservationOnly=False
+[2026-12-15 14:20:02 +11:00] [INFO] Reversible sleep guard enabled (SetThreadExecutionState ES_CONTINUOUS | ES_SYSTEM_REQUIRED).
+[2026-12-15 14:20:02 +11:00] [INFO] Loaded encrypted DPAPI broker credentials into process environment (values redacted).
 ```

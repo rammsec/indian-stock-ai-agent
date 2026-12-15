@@ -1,13 +1,13 @@
 {
   "schema_version": "bharatalpha_soak_status_v1",
-  "updated_at_ist": "2026-12-14T15:31:18.433572+05:30",
-  "updated_at_local": "2026-12-14T21:01:18.433580+11:00",
-  "started_at_ist": "2026-12-14T14:40:43.837871+05:30",
+  "updated_at_ist": "2026-12-15T08:50:05.431665+05:30",
+  "updated_at_local": "2026-12-15T14:20:05.431669+11:00",
+  "started_at_ist": "2026-12-15T08:50:02.392306+05:30",
   "host": "DESKTOP-SUDH6GV",
   "os": "Windows 11",
   "job_name": "BharatAlpha-ForwardPaperSoak-LongOnly",
-  "session_date": "2026-12-14",
-  "phase": "FAILED",
+  "session_date": "2026-12-15",
+  "phase": "STARTING",
   "heartbeat_seq": 0,
   "trading_mode": "PAPER",
   "live_orders_enabled": false,
@@ -25,213 +25,50 @@
   "capital_inr": 50000.0,
   "observation_only": false,
   "dry_run": false,
-  "wrapper_pid": 8800,
-  "exit_code": 1,
-  "note": "Wrapper exited unexpectedly before terminal status",
+  "wrapper_pid": 8196,
+  "exit_code": null,
+  "note": "Wrapper initialized; starting Stage A preflight",
   "runtime_health": {
-    "runner_process_alive": true,
-    "live_state_present": true,
-    "fresh_ticks_received": true,
-    "ticks_accepted": 6110,
-    "bars_1m_evaluated": 241,
-    "checkpoint_stage": "COMPLETED",
+    "wrapper_process_alive": true,
+    "runner_process_alive": false,
+    "publisher_process_alive": true,
+    "runner_process_identity_verified": false,
+    "wrapper_pid": 8196,
+    "runner_pid": null,
+    "publisher_pid": 18316,
+    "supervisor_health": "ACTIVE",
+    "live_state_present": false,
+    "telemetry_fresh": false,
+    "fresh_ticks_received": false,
+    "ticks_accepted": 0,
+    "bars_1m_evaluated": 0,
+    "actual_paper_entries": 0,
+    "checkpoint_stage": null,
     "ml_model_status": "LOADED_FILE_VERIFIED",
     "ml_model_path": "models\\setup_scorer_1m.json",
-    "shadow_council_status": "ACTIVE_SHADOW (8 agents)",
+    "shadow_council_status": "IDLE_SHADOW",
     "shadow_ai_summary": {
-      "agents": {
-        "candle_timing_agent": {
-          "invocations": 95,
-          "successes": 95,
-          "errors": 0,
-          "instruments": [
-            "BIRLACABLE",
-            "ITC",
-            "RELIANCE",
-            "TATAELXSI",
-            "TCS"
-          ],
-          "last_ist": "2026-12-14T15:00:00+05:30",
-          "status": "ACTIVE"
-        },
-        "research_agent": {
-          "invocations": 1,
-          "successes": 1,
-          "errors": 0,
-          "instruments": [],
-          "last_ist": "2026-12-14T14:41:00+05:30",
-          "status": "ACTIVE"
-        },
-        "technical_agent": {
-          "invocations": 10,
-          "successes": 10,
-          "errors": 0,
-          "instruments": [
-            "BIRLACABLE",
-            "ITC",
-            "RELIANCE",
-            "TATAELXSI",
-            "TCS"
-          ],
-          "last_ist": "2026-12-14T15:00:00+05:30",
-          "status": "ACTIVE"
-        },
-        "microstructure_agent": {
-          "invocations": 10,
-          "successes": 10,
-          "errors": 0,
-          "instruments": [
-            "BIRLACABLE",
-            "ITC",
-            "RELIANCE",
-            "TATAELXSI",
-            "TCS"
-          ],
-          "last_ist": "2026-12-14T15:00:00+05:30",
-          "status": "ACTIVE"
-        },
-        "bull_agent": {
-          "invocations": 10,
-          "successes": 10,
-          "errors": 0,
-          "instruments": [
-            "BIRLACABLE",
-            "ITC",
-            "RELIANCE",
-            "TATAELXSI",
-            "TCS"
-          ],
-          "last_ist": "2026-12-14T15:00:00+05:30",
-          "status": "ACTIVE"
-        },
-        "bear_agent": {
-          "invocations": 10,
-          "successes": 10,
-          "errors": 0,
-          "instruments": [
-            "BIRLACABLE",
-            "ITC",
-            "RELIANCE",
-            "TATAELXSI",
-            "TCS"
-          ],
-          "last_ist": "2026-12-14T15:00:00+05:30",
-          "status": "ACTIVE"
-        },
-        "central_directional_agent": {
-          "invocations": 10,
-          "successes": 10,
-          "errors": 0,
-          "instruments": [
-            "BIRLACABLE",
-            "ITC",
-            "RELIANCE",
-            "TATAELXSI",
-            "TCS"
-          ],
-          "last_ist": "2026-12-14T15:00:00+05:30",
-          "status": "ACTIVE"
-        },
-        "central_market_council": {
-          "invocations": 10,
-          "successes": 10,
-          "errors": 0,
-          "instruments": [
-            "BIRLACABLE",
-            "ITC",
-            "RELIANCE",
-            "TATAELXSI",
-            "TCS"
-          ],
-          "last_ist": "2026-12-14T15:00:00+05:30",
-          "status": "ACTIVE"
-        }
-      },
-      "latest_council": {
-        "ITC": {
-          "central": "NEUTRAL",
-          "posture": "NEUTRAL",
-          "bull": 0.4,
-          "bear": 0.25,
-          "disagrees": false,
-          "ts_ist": "2026-12-14T14:55:00+05:30"
-        },
-        "BIRLACABLE": {
-          "central": "NEUTRAL",
-          "posture": "NEUTRAL",
-          "bull": 0.4,
-          "bear": 0.5,
-          "disagrees": false,
-          "ts_ist": "2026-12-14T15:00:00+05:30"
-        },
-        "RELIANCE": {
-          "central": "NEUTRAL",
-          "posture": "NEUTRAL",
-          "bull": 0.5,
-          "bear": 0.4,
-          "disagrees": false,
-          "ts_ist": "2026-12-14T15:00:00+05:30"
-        },
-        "TATAELXSI": {
-          "central": "BULLISH",
-          "posture": "NEUTRAL",
-          "bull": 0.65,
-          "bear": 0.25,
-          "disagrees": true,
-          "ts_ist": "2026-12-14T15:00:00+05:30"
-        },
-        "TCS": {
-          "central": "NEUTRAL",
-          "posture": "NEUTRAL",
-          "bull": 0.5,
-          "bear": 0.4,
-          "disagrees": false,
-          "ts_ist": "2026-12-14T15:00:00+05:30"
-        }
-      },
-      "disagreements": 2
+      "agents": {},
+      "latest_council": {},
+      "disagreements": 0
+    },
+    "ops_supervisor_summary": {
+      "operating_mode": "NORMAL",
+      "recovery_attempts": 0,
+      "inactivity_reviews": 0,
+      "latest_inactivity_classification": null,
+      "counterfactual_count": 0
     },
     "post_session_learning_status": "COMPLETED"
   },
   "preflight": null,
   "session_artifacts": {
     "exists": true,
-    "file_count": 69,
-    "parquet_files": 20,
-    "latest_mtime_ist": "2026-12-14T15:31:00.943222+05:30"
+    "file_count": 0,
+    "parquet_files": 0,
+    "latest_mtime_ist": null
   },
-  "live_paper_state": {
-    "session_date": "2026-12-14",
-    "session_status": "COMPLETED",
-    "interrupted": false,
-    "provider": "upstox_v3",
-    "symbols": [
-      "RELIANCE",
-      "TCS",
-      "ITC",
-      "TATAELXSI",
-      "BIRLACABLE"
-    ],
-    "strategy_profile": "ORB_BREAKOUT",
-    "live_trading_enabled": false,
-    "read_only_mode": true,
-    "ticks_accepted": 6110,
-    "bars_1m_evaluated": 241,
-    "trade_count": 0,
-    "initial_capital_inr": 50000.0,
-    "total_gross_pnl_inr": 0,
-    "total_friction_inr": 0,
-    "total_net_pnl_inr": 0,
-    "final_cash_inr": 50000.0,
-    "final_equity_inr": 50000.0,
-    "open_positions_count": 0,
-    "final_risk_state": "REDUCING",
-    "gate_rejections_count": 0,
-    "authority_audit_verified": true,
-    "risk_audit_verified": true,
-    "ledger_integrity_verified": true,
-    "max_intraday_drawdown_pct": 0.0
-  },
+  "live_paper_state": null,
   "post_eval_summary": {
     "keys": [
       "audit_chain_integrity",
@@ -262,30 +99,12 @@
     "ready_for_recalibration": false
   },
   "recent_log_tail": [
-    "[2026-12-14 21:01:14 +11:00] [LEARN]   \"overall\": {",
-    "[2026-12-14 21:01:14 +11:00] [LEARN]     \"trades\": 0,",
-    "[2026-12-14 21:01:14 +11:00] [LEARN]     \"wins\": 0,",
-    "[2026-12-14 21:01:14 +11:00] [LEARN]     \"win_rate_pct\": 0.0,",
-    "[2026-12-14 21:01:14 +11:00] [LEARN]     \"net_pnl_inr\": 0.0,",
-    "[2026-12-14 21:01:14 +11:00] [LEARN]     \"avg_pnl_inr\": 0.0,",
-    "[2026-12-14 21:01:14 +11:00] [LEARN]     \"profit_factor\": 0.0",
-    "[2026-12-14 21:01:14 +11:00] [LEARN]   },",
-    "[2026-12-14 21:01:14 +11:00] [LEARN]   \"by_side\": {},",
-    "[2026-12-14 21:01:14 +11:00] [LEARN]   \"by_symbol\": {},",
-    "[2026-12-14 21:01:14 +11:00] [LEARN]   \"by_exit_reason\": {},",
-    "[2026-12-14 21:01:14 +11:00] [LEARN]   \"by_daily_ai_alignment\": {},",
-    "[2026-12-14 21:01:14 +11:00] [LEARN]   \"ml_scorer_live_calibration\": {",
-    "[2026-12-14 21:01:14 +11:00] [LEARN]     \"scored_trades\": 0,",
-    "[2026-12-14 21:01:14 +11:00] [LEARN]     \"recalibration_threshold_trades\": 25,",
-    "[2026-12-14 21:01:14 +11:00] [LEARN]     \"ready_for_walkforward_recalibration\": false,",
-    "[2026-12-14 21:01:14 +11:00] [LEARN]     \"avg_predicted_win_prob\": null,",
-    "[2026-12-14 21:01:14 +11:00] [LEARN]     \"actual_win_rate\": null,",
-    "[2026-12-14 21:01:14 +11:00] [LEARN]     \"brier_score\": null",
-    "[2026-12-14 21:01:14 +11:00] [LEARN]   },",
-    "[2026-12-14 21:01:14 +11:00] [LEARN]   \"recommendations\": [",
-    "[2026-12-14 21:01:14 +11:00] [LEARN]     \"No completed live paper trades yet. Accumulate live Upstox sessions before adjusting weights.\"",
-    "[2026-12-14 21:01:14 +11:00] [LEARN]   ]",
-    "[2026-12-14 21:01:14 +11:00] [LEARN] }",
-    "[2026-12-14 21:01:15 +11:00] [INFO] Post-session AI/ML learning exited with code [2026-12-14 21:01:14 +11:00] [LEARN] { [2026-12-14 21:01:14 +11:00] [LEARN]   \"schema_version\": \"bharatalpha_post_session_learning_v1\", [2026-12-14 21:01:14 +11:00] [LEARN]   \"generated_at_ist\": \"2026-12-14T15:31:14.411142+05:30\", [2026-12-14 21:01:14 +11:00] [LEARN]   \"trading_mode\": \"PAPER\", [2026-12-14 21:01:14 +11:00] [LEARN]   \"live_orders_enabled\": false, [2026-12-14 21:01:14 +11:00] [LEARN]   \"sessions_scanned\": 1, [2026-12-14 21:01:14 +11:00] [LEARN]   \"total_live_paper_trades\": 0, [2026-12-14 21:01:14 +11:00] [LEARN]   \"ledger_newly_recorded_predictions\": 0, [2026-12-14 21:01:14 +11:00] [LEARN]   \"ledger_newly_recorded_outcomes\": 0, [2026-12-14 21:01:14 +11:00] [LEARN]   \"ledger_duplicate_predictions_skipped\": 0, [2026-12-14 21:01:14 +11:00] [LEARN]   \"ledger_duplicate_outcomes_skipped\": 0, [2026-12-14 21:01:14 +11:00] [LEARN]   \"overall\": { [2026-12-14 21:01:14 +11:00] [LEARN]     \"trades\": 0, [2026-12-14 21:01:14 +11:00] [LEARN]     \"wins\": 0, [2026-12-14 21:01:14 +11:00] [LEARN]     \"win_rate_pct\": 0.0, [2026-12-14 21:01:14 +11:00] [LEARN]     \"net_pnl_inr\": 0.0, [2026-12-14 21:01:14 +11:00] [LEARN]     \"avg_pnl_inr\": 0.0, [2026-12-14 21:01:14 +11:00] [LEARN]     \"profit_factor\": 0.0 [2026-12-14 21:01:14 +11:00] [LEARN]   }, [2026-12-14 21:01:14 +11:00] [LEARN]   \"by_side\": {}, [2026-12-14 21:01:14 +11:00] [LEARN]   \"by_symbol\": {}, [2026-12-14 21:01:14 +11:00] [LEARN]   \"by_exit_reason\": {}, [2026-12-14 21:01:14 +11:00] [LEARN]   \"by_daily_ai_alignment\": {}, [2026-12-14 21:01:14 +11:00] [LEARN]   \"ml_scorer_live_calibration\": { [2026-12-14 21:01:14 +11:00] [LEARN]     \"scored_trades\": 0, [2026-12-14 21:01:14 +11:00] [LEARN]     \"recalibration_threshold_trades\": 25, [2026-12-14 21:01:14 +11:00] [LEARN]     \"ready_for_walkforward_recalibration\": false, [2026-12-14 21:01:14 +11:00] [LEARN]     \"avg_predicted_win_prob\": null, [2026-12-14 21:01:14 +11:00] [LEARN]     \"actual_win_rate\": null, [2026-12-14 21:01:14 +11:00] [LEARN]     \"brier_score\": null [2026-12-14 21:01:14 +11:00] [LEARN]   }, [2026-12-14 21:01:14 +11:00] [LEARN]   \"recommendations\": [ [2026-12-14 21:01:14 +11:00] [LEARN]     \"No completed live paper trades yet. Accumulate live Upstox sessions before adjusting weights.\" [2026-12-14 21:01:14 +11:00] [LEARN]   ] [2026-12-14 21:01:14 +11:00] [LEARN] } 0."
+    "\ufeff[2026-12-15 13:20:02 +11:00] [INFO] BharatAlpha Forward Soak Wrapper started. IST=2026-12-15T07:50:02.511337+05:30 Date=2026-12-15 Provider=upstox Profile=ORB_BREAKOUT ObservationOnly=False",
+    "[2026-12-15 13:20:02 +11:00] [INFO] Reversible sleep guard enabled (SetThreadExecutionState ES_CONTINUOUS | ES_SYSTEM_REQUIRED).",
+    "[2026-12-15 13:20:02 +11:00] [INFO] Current IST time (2026-12-15T07:50:02.511337+05:30) is outside the 08:30-09:25 IST launch window (DST-safe dual-trigger guard). Exiting cleanly.",
+    "[2026-12-15 13:20:02 +11:00] [INFO] Restored normal Windows sleep state (ES_CONTINUOUS).",
+    "[2026-12-15 14:20:02 +11:00] [INFO] BharatAlpha Forward Soak Wrapper started. IST=2026-12-15T08:50:02.392306+05:30 Date=2026-12-15 Provider=upstox Profile=ORB_BREAKOUT ObservationOnly=False",
+    "[2026-12-15 14:20:02 +11:00] [INFO] Reversible sleep guard enabled (SetThreadExecutionState ES_CONTINUOUS | ES_SYSTEM_REQUIRED).",
+    "[2026-12-15 14:20:02 +11:00] [INFO] Loaded encrypted DPAPI broker credentials into process environment (values redacted)."
   ]
 }
