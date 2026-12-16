@@ -189,6 +189,12 @@ def build_cli_parser() -> argparse.ArgumentParser:
         default=15.0,
         help="Minutes of inactivity before enabling relaxed trend/ORB probe entries (default: 15.0)",
     )
+    parser.add_argument(
+        "--exploration-min-ml-prob",
+        type=float,
+        default=0.30,
+        help="Minimum ML win probability floor for PaperExplorationAgent entries (default: 0.30; set <= 0 to disable)",
+    )
     return parser
 
 
@@ -379,6 +385,11 @@ def main(argv: list[str] | None = None) -> int:
         exploration_max_entries_per_day=int(args.exploration_max_entries),
         exploration_size_scale=float(args.exploration_size_scale),
         exploration_inactivity_minutes=float(args.exploration_inactivity_minutes),
+        exploration_min_ml_win_prob=(
+            float(args.exploration_min_ml_prob)
+            if args.exploration_min_ml_prob is not None and float(args.exploration_min_ml_prob) > 0.0
+            else None
+        ),
     )
 
     central_instr: AuthorityInstruction | None = None
