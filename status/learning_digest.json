@@ -1,30 +1,30 @@
 {
   "schema_version": "bharatalpha_post_session_learning_v1",
-  "generated_at_ist": "2026-12-15T08:50:34.417555+05:30",
+  "generated_at_ist": "2026-12-16T15:31:07.336360+05:30",
   "trading_mode": "PAPER",
   "live_orders_enabled": false,
-  "sessions_scanned": 4,
-  "total_live_paper_trades": 8,
+  "sessions_scanned": 5,
+  "total_live_paper_trades": 16,
   "ledger_newly_recorded_predictions": 8,
   "ledger_newly_recorded_outcomes": 8,
-  "ledger_duplicate_predictions_skipped": 0,
-  "ledger_duplicate_outcomes_skipped": 0,
+  "ledger_duplicate_predictions_skipped": 8,
+  "ledger_duplicate_outcomes_skipped": 8,
   "overall": {
-    "trades": 8,
-    "wins": 0,
-    "win_rate_pct": 0.0,
-    "net_pnl_inr": -165.04,
-    "avg_pnl_inr": -20.63,
-    "profit_factor": 0.0
+    "trades": 16,
+    "wins": 1,
+    "win_rate_pct": 6.25,
+    "net_pnl_inr": -239.78,
+    "avg_pnl_inr": -14.99,
+    "profit_factor": 0.003
   },
   "by_side": {
     "LONG": {
-      "trades": 4,
-      "wins": 0,
-      "win_rate_pct": 0.0,
-      "net_pnl_inr": -67.97,
-      "avg_pnl_inr": -16.99,
-      "profit_factor": 0.0
+      "trades": 12,
+      "wins": 1,
+      "win_rate_pct": 8.33,
+      "net_pnl_inr": -142.71,
+      "avg_pnl_inr": -11.89,
+      "profit_factor": 0.005
     },
     "SHORT": {
       "trades": 4,
@@ -37,35 +37,35 @@
   },
   "by_symbol": {
     "BIRLACABLE": {
-      "trades": 1,
-      "wins": 0,
-      "win_rate_pct": 0.0,
-      "net_pnl_inr": -57.45,
-      "avg_pnl_inr": -57.45,
-      "profit_factor": 0.0
+      "trades": 3,
+      "wins": 1,
+      "win_rate_pct": 33.33,
+      "net_pnl_inr": -81.61,
+      "avg_pnl_inr": -27.2,
+      "profit_factor": 0.008
     },
     "ITC": {
-      "trades": 1,
+      "trades": 3,
       "wins": 0,
       "win_rate_pct": 0.0,
-      "net_pnl_inr": -20.45,
-      "avg_pnl_inr": -20.45,
+      "net_pnl_inr": -40.04,
+      "avg_pnl_inr": -13.35,
       "profit_factor": 0.0
     },
     "RELIANCE": {
-      "trades": 2,
+      "trades": 4,
       "wins": 0,
       "win_rate_pct": 0.0,
-      "net_pnl_inr": -36.64,
-      "avg_pnl_inr": -18.32,
+      "net_pnl_inr": -46.99,
+      "avg_pnl_inr": -11.75,
       "profit_factor": 0.0
     },
     "TATAELXSI": {
-      "trades": 2,
+      "trades": 4,
       "wins": 0,
       "win_rate_pct": 0.0,
-      "net_pnl_inr": -27.58,
-      "avg_pnl_inr": -13.79,
+      "net_pnl_inr": -48.22,
+      "avg_pnl_inr": -12.05,
       "profit_factor": 0.0
     },
     "TCS": {
@@ -79,41 +79,41 @@
   },
   "by_exit_reason": {
     "STOP_LOSS_HIT": {
-      "trades": 1,
+      "trades": 2,
       "wins": 0,
       "win_rate_pct": 0.0,
-      "net_pnl_inr": -57.45,
-      "avg_pnl_inr": -57.45,
+      "net_pnl_inr": -82.3,
+      "avg_pnl_inr": -41.15,
       "profit_factor": 0.0
     },
     "TRAILING_STOP_HIT": {
-      "trades": 7,
-      "wins": 0,
-      "win_rate_pct": 0.0,
-      "net_pnl_inr": -107.59,
-      "avg_pnl_inr": -15.37,
-      "profit_factor": 0.0
+      "trades": 14,
+      "wins": 1,
+      "win_rate_pct": 7.14,
+      "net_pnl_inr": -157.48,
+      "avg_pnl_inr": -11.25,
+      "profit_factor": 0.004
     }
   },
   "by_daily_ai_alignment": {
     "NO_DAILY_AI_BIAS": {
-      "trades": 8,
-      "wins": 0,
-      "win_rate_pct": 0.0,
-      "net_pnl_inr": -165.04,
-      "avg_pnl_inr": -20.63,
-      "profit_factor": 0.0
+      "trades": 16,
+      "wins": 1,
+      "win_rate_pct": 6.25,
+      "net_pnl_inr": -239.78,
+      "avg_pnl_inr": -14.99,
+      "profit_factor": 0.003
     }
   },
   "ml_scorer_live_calibration": {
-    "scored_trades": 0,
+    "scored_trades": 6,
     "recalibration_threshold_trades": 25,
     "ready_for_walkforward_recalibration": false,
-    "avg_predicted_win_prob": null,
-    "actual_win_rate": null,
-    "brier_score": null
+    "avg_predicted_win_prob": 0.2107,
+    "actual_win_rate": 0.1667,
+    "brier_score": 0.15809
   },
   "recommendations": [
-    "Accumulated 0/25 ML-scored live trades. Hold existing model weights fixed until 25+ live settled trades are collected to avoid overfitting."
+    "Accumulated 6/25 ML-scored live trades. Hold existing model weights fixed until 25+ live settled trades are collected to avoid overfitting."
   ]
 }
