@@ -57,12 +57,16 @@ class PaperExplorationConfig:
     enabled: bool = False
     max_exploration_entries_per_day: int = 6
     max_exploration_per_symbol: int = 2
+    max_losses_per_symbol_per_day: int = 1
     size_scale: float = 0.5
-    min_adx: float = 12.0
-    min_reward_to_friction: float = 1.5
-    rr_target: float = 1.8
-    min_ml_win_prob: float | None = None
+    min_adx: float = 16.0
+    min_reward_to_friction: float = 2.5
+    rr_target: float = 2.0
+    stop_loss_min_pct: float = 0.0035
+    min_atr_pct: float = 0.0010
+    min_ml_win_prob: float | None = 0.30
     inactivity_relax_minutes: float = 15.0
+    rejection_debounce_minutes: float = 5.0
     min_bars_warmup: int = 10
 
 
@@ -128,15 +132,78 @@ class PaperExplorationAgent:
         self._proposals_rejected: int = 0
         self._entries_by_day: dict[date, int] = defaultdict(int)
         self._entries_by_sym_day: dict[tuple[str, date], int] = defaultdict(int)
+        self._losses_by_sym_day: dict[tuple[str, date], int] = defaultdict(int)
+        self._last_rejection_by_sym_strat: dict[tuple[str, str], datetime] = {}
         self._by_strategy: dict[str, int] = defaultdict(int)
         self._latest_proposals: list[dict[str, Any]] = []
         self._last_eval_ist: str | None = None
+        self._hydrate_from_decisions_log()
+
+    def _hydrate_from_decisions_log(self) -> None:
+        """Restore daily/per-symbol execution counters on mid-day restart."""
+        if self.decisions_path is None or not self.decisions_path.exists():
+            return
+        try:
+            for line in self.decisions_path.read_text(encoding="utf-8").splitlines():
+                line = line.strip()
+                if not line:
+                    continue
+                ev = json.loads(line)
+                ts_raw = ev.get("timestamp_ist")
+                prop = ev.get("proposal") or {}
+                sym = str(prop.get("symbol") or "").upper()
+                strat = str(prop.get("strategy_tag") or "NONE")
+                if not ts_raw or not sym:
+                    continue
+                ts_dt = datetime.fromisoformat(str(ts_raw))
+                if ts_dt.tzinfo is None:
+                    ts_dt = ts_dt.replace(tzinfo=IST_TZ)
+                else:
+                    ts_dt = ts_dt.astimezone(IST_TZ)
+                day = ts_dt.date()
+                self._proposals_made += 1
+                self._by_strategy[strat] += 1
+                if bool(ev.get("executed")):
+                    self._proposals_executed += 1
+                    self._entries_by_day[day] += 1
+                    self._entries_by_sym_day[(sym, day)] += 1
+                else:
+                    self._proposals_rejected += 1
+                    self._last_rejection_by_sym_strat[(sym, strat)] = ts_dt
+                self._latest_proposals.append(
+                    {
+                        "symbol": sym,
+                        "side": prop.get("side"),
+                        "strategy_tag": strat,
+                        "confidence": prop.get("confidence"),
+                        "executed": bool(ev.get("executed")),
+                        "quantity": int(ev.get("quantity") or 0),
+                        "entry_price": ev.get("entry_price"),
+                        "ml_win_prob": ev.get("ml_win_prob"),
+                        "rejection_reason": ev.get("rejection_reason"),
+                        "ts_ist": ts_dt.isoformat(),
+                    }
+                )
+            if len(self._latest_proposals) > 10:
+                self._latest_proposals = self._latest_proposals[-10:]
+        except Exception:
+            pass
+
+    def record_closed_trade_outcome(self, *, symbol: str, day: date, net_pnl_inr: float) -> None:
+        """Track per-symbol net losses so losing symbols are not repeatedly re-entered."""
+        if float(net_pnl_inr) < 0.0:
+            self._losses_by_sym_day[(symbol.upper(), day)] += 1
 
     def _remaining_budget(self, symbol: str, day: date) -> tuple[bool, str]:
         if self._entries_by_day[day] >= self.config.max_exploration_entries_per_day:
             return False, "DAILY_EXPLORATION_BUDGET_REACHED"
         if self._entries_by_sym_day[(symbol, day)] >= self.config.max_exploration_per_symbol:
             return False, "SYMBOL_EXPLORATION_BUDGET_REACHED"
+        if (
+            self.config.max_losses_per_symbol_per_day > 0
+            and self._losses_by_sym_day[(symbol, day)] >= self.config.max_losses_per_symbol_per_day
+        ):
+            return False, "SYMBOL_LOSS_CAP_REACHED"
         return True, "OK"
 
     def evaluate(
@@ -151,6 +218,7 @@ class PaperExplorationAgent:
         candle_signal: dict[str, Any] | None = None,
         council_signal: dict[str, Any] | None = None,
         ml_win_prob: float | None = None,
+        atr_pct: float | None = None,
         inactivity_minutes: float = 0.0,
         allow_long: bool = True,
         allow_short: bool = True,
@@ -192,6 +260,7 @@ class PaperExplorationAgent:
             "council_central": council_central,
             "council_posture": council_posture,
             "ml_win_prob": round(float(ml_win_prob), 4) if ml_win_prob is not None else None,
+            "atr_pct": round(float(atr_pct), 5) if atr_pct is not None else None,
             "inactivity_minutes": round(float(inactivity_minutes), 1),
         }
 
@@ -219,6 +288,12 @@ class PaperExplorationAgent:
         if not budget_ok:
             return _hold(budget_reason)
 
+        if self.config.min_atr_pct > 0.0 and atr_pct is not None:
+            if float(atr_pct) < self.config.min_atr_pct:
+                return _hold(
+                    f"LOW_VOLATILITY_ATR_BELOW_MIN ({atr_pct:.5f} < {self.config.min_atr_pct:.5f})"
+                )
+
         if self.config.min_ml_win_prob is not None and ml_win_prob is not None:
             if float(ml_win_prob) < self.config.min_ml_win_prob:
                 return _hold(
@@ -240,12 +315,19 @@ class PaperExplorationAgent:
         confidence = 0.0
         rationale = ""
 
-        # Priority 1: Candle + Council / Central Directional Confluence
+        # Priority 1: Candle + Council / Central Directional Confluence (requires 5m MTF alignment)
         if adx_val >= self.config.min_adx:
+            bullish_candle = (candle_dec == "ENTER_NOW" and candle_bias != "BEARISH") or (
+                candle_bias == "BULLISH" and council_posture == "BULLISH"
+            )
+            bearish_candle = (candle_dec == "ENTER_NOW" and candle_bias != "BULLISH") or (
+                candle_bias == "BEARISH" and council_posture == "BEARISH"
+            )
             if (
-                (candle_dec == "ENTER_NOW" or candle_bias == "BULLISH")
+                bullish_candle
                 and (council_central == "BULLISH" or council_posture == "BULLISH" or eff_dir == "BULLISH")
                 and supertrend == "BULLISH"
+                and mtf_5m_trend == "BULLISH"
                 and _side_allowed("BUY")
                 and _stretch_ok("BUY")
             ):
@@ -253,13 +335,14 @@ class PaperExplorationAgent:
                 strategy_tag = "CANDLE_COUNCIL_CONFLUENCE"
                 confidence = 0.72
                 rationale = (
-                    f"Bullish candle ({candle_dec}/{candle_bias}) aligned with directional bias "
+                    f"Bullish candle ({candle_dec}/{candle_bias}) aligned with 5m MTF, directional bias "
                     f"& Supertrend (ADX={adx_val:.1f})"
                 )
             elif (
-                (candle_dec == "ENTER_NOW" or candle_bias == "BEARISH")
+                bearish_candle
                 and (council_central == "BEARISH" or council_posture == "BEARISH" or eff_dir == "BEARISH")
                 and supertrend == "BEARISH"
+                and mtf_5m_trend == "BEARISH"
                 and _side_allowed("SELL")
                 and _stretch_ok("SELL")
             ):
@@ -267,7 +350,7 @@ class PaperExplorationAgent:
                 strategy_tag = "CANDLE_COUNCIL_CONFLUENCE"
                 confidence = 0.72
                 rationale = (
-                    f"Bearish candle ({candle_dec}/{candle_bias}) aligned with directional bias "
+                    f"Bearish candle ({candle_dec}/{candle_bias}) aligned with 5m MTF, directional bias "
                     f"& Supertrend (ADX={adx_val:.1f})"
                 )
 
@@ -353,6 +436,16 @@ class PaperExplorationAgent:
         if candidate_side is None:
             return _hold("NO_EXPLORATION_SETUP_QUALIFIED")
 
+        # Debounce repeated consecutive-minute rejections for the same (symbol, strategy_tag)
+        if self.config.rejection_debounce_minutes > 0.0:
+            last_rej = self._last_rejection_by_sym_strat.get((sym, strategy_tag))
+            if last_rej is not None and last_rej.date() == day:
+                elapsed_min = (ts_ist - last_rej).total_seconds() / 60.0
+                if 0.0 <= elapsed_min < self.config.rejection_debounce_minutes:
+                    return _hold(
+                        f"REJECTION_DEBOUNCE_ACTIVE ({strategy_tag}, {elapsed_min:.1f}m/{self.config.rejection_debounce_minutes:.1f}m)"
+                    )
+
         self._proposals_made += 1
         self._by_strategy[strategy_tag] += 1
         return ExplorationProposal(
@@ -386,8 +479,10 @@ class PaperExplorationAgent:
             self._proposals_executed += 1
             self._entries_by_day[day] += 1
             self._entries_by_sym_day[(proposal.symbol, day)] += 1
+            self._last_rejection_by_sym_strat.pop((proposal.symbol, proposal.strategy_tag), None)
         else:
             self._proposals_rejected += 1
+            self._last_rejection_by_sym_strat[(proposal.symbol, proposal.strategy_tag)] = ts_ist
 
         event = {
             "agent_version": AGENT_VERSION,
@@ -448,11 +543,16 @@ class PaperExplorationAgent:
             "proposals_rejected": self._proposals_rejected,
             "max_entries_per_day": self.config.max_exploration_entries_per_day,
             "max_entries_per_symbol": self.config.max_exploration_per_symbol,
+            "max_losses_per_symbol_per_day": self.config.max_losses_per_symbol_per_day,
             "size_scale": self.config.size_scale,
             "min_adx": self.config.min_adx,
             "min_reward_to_friction": self.config.min_reward_to_friction,
             "rr_target": self.config.rr_target,
+            "stop_loss_min_pct": self.config.stop_loss_min_pct,
+            "min_atr_pct": self.config.min_atr_pct,
+            "min_ml_win_prob": self.config.min_ml_win_prob,
             "inactivity_relax_minutes": self.config.inactivity_relax_minutes,
+            "rejection_debounce_minutes": self.config.rejection_debounce_minutes,
             "proposals_by_strategy": dict(self._by_strategy),
             "latest_proposals": list(self._latest_proposals[-5:]),
             "last_eval_ist": self._last_eval_ist,

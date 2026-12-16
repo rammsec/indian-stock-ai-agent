@@ -78,6 +78,9 @@ param(
     [double]$ExplorationSizeScale = 0.5,
 
     [Parameter()]
+    [double]$ExplorationMinMlProb = 0.30,
+
+    [Parameter()]
     [switch]$DryRun,
 
     [Parameter()]
@@ -452,7 +455,8 @@ print(json.dumps({
         $baseArgs += @(
             "--enable-exploration-agent",
             "--exploration-max-entries", ([string]$ExplorationMaxEntries),
-            "--exploration-size-scale", ([string]$ExplorationSizeScale)
+            "--exploration-size-scale", ([string]$ExplorationSizeScale),
+            "--exploration-min-ml-prob", ([string]$ExplorationMinMlProb)
         )
     }
 
