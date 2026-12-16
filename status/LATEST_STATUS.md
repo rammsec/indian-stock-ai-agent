@@ -9,9 +9,9 @@
 | **Job** | `BharatAlpha-ForwardPaperSoak-LongOnly` |
 | **Host** | `DESKTOP-SUDH6GV` (Windows 11) |
 | **Session Date (IST)** | `2026-12-16` |
-| **Phase** | **`RUNNING`** (heartbeat `#1`) |
-| **Updated (IST)** | `2026-12-16T14:20:16.642822+05:30` |
-| **Updated (Local)** | `2026-12-16T19:50:16.643627+11:00` |
+| **Phase** | **`RUNNING`** (heartbeat `#2`) |
+| **Updated (IST)** | `2026-12-16T14:50:22.678150+05:30` |
+| **Updated (Local)** | `2026-12-16T20:20:22.678344+11:00` |
 | **Started (IST)** | `2026-12-16T13:49:57.877969+05:30` |
 | **Provider / Profile** | `upstox` / `ORB_BREAKOUT` |
 | **Symbols** | `RELIANCE, TCS, ITC, TATAELXSI, BIRLACABLE` |
@@ -27,15 +27,15 @@
 | `runner_process_alive` | `True` |
 | `live_state_present` | `True` |
 | `fresh_ticks_received` | `True` |
-| `ticks_accepted` | `4458` |
-| `bars_1m_evaluated` | `132` |
+| `ticks_accepted` | `9638` |
+| `bars_1m_evaluated` | `262` |
 | `ml_model_status` | `LOADED_FILE_VERIFIED` |
 | `shadow_council_status` | `ACTIVE_SHADOW (9 agents)` |
 | `post_session_learning_status` | `COMPLETED` |
 
 ## Session Artifacts
 
-- Directory exists: `True` | Files: `34` | Parquet files: `0` | Latest write (IST): `2026-12-16T14:20:00.144493+05:30`
+- Directory exists: `True` | Files: `36` | Parquet files: `0` | Latest write (IST): `2026-12-16T14:50:00.105852+05:30`
 
 ## Post-Session Forward Soak Evaluator
 
