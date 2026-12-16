@@ -1,14 +1,14 @@
 {
   "schema_version": "bharatalpha_soak_status_v1",
-  "updated_at_ist": "2026-12-16T10:29:33.615710+05:30",
-  "updated_at_local": "2026-12-16T15:59:33.615933+11:00",
+  "updated_at_ist": "2026-12-16T11:22:30.323551+05:30",
+  "updated_at_local": "2026-12-16T16:52:30.323889+11:00",
   "started_at_ist": "2026-12-16T08:58:54.838861+05:30",
   "host": "DESKTOP-SUDH6GV",
   "os": "Windows 11",
   "job_name": "BharatAlpha-ForwardPaperSoak-LongOnly",
   "session_date": "2026-12-16",
   "phase": "RUNNING",
-  "heartbeat_seq": 2,
+  "heartbeat_seq": 3,
   "trading_mode": "PAPER",
   "live_orders_enabled": false,
   "live_trading_enabled": false,
@@ -40,18 +40,18 @@
     "live_state_present": true,
     "telemetry_fresh": true,
     "fresh_ticks_received": true,
-    "ticks_accepted": 9656,
-    "bars_1m_evaluated": 250,
-    "actual_paper_entries": 5,
-    "checkpoint_stage": "AUTONOMOUS_ALLOW_LONG",
+    "ticks_accepted": 14636,
+    "bars_1m_evaluated": 401,
+    "actual_paper_entries": 7,
+    "checkpoint_stage": "HALTED_OR_INTERRUPTED",
     "ml_model_status": "LOADED_FILE_VERIFIED",
     "ml_model_path": "models\\setup_scorer_1m.json",
     "shadow_council_status": "ACTIVE_SHADOW (9 agents)",
     "shadow_ai_summary": {
       "agents": {
         "candle_timing_agent": {
-          "invocations": 188,
-          "successes": 188,
+          "invocations": 318,
+          "successes": 318,
           "errors": 0,
           "instruments": [
             "BIRLACABLE",
@@ -60,7 +60,7 @@
             "TATAELXSI",
             "TCS"
           ],
-          "last_ist": "2026-12-16T10:29:00+05:30",
+          "last_ist": "2026-12-16T11:22:00+05:30",
           "status": "ACTIVE"
         },
         "research_agent": {
@@ -72,8 +72,8 @@
           "status": "ACTIVE"
         },
         "technical_agent": {
-          "invocations": 28,
-          "successes": 28,
+          "invocations": 50,
+          "successes": 50,
           "errors": 0,
           "instruments": [
             "BIRLACABLE",
@@ -82,12 +82,12 @@
             "TATAELXSI",
             "TCS"
           ],
-          "last_ist": "2026-12-16T10:25:00+05:30",
+          "last_ist": "2026-12-16T11:20:00+05:30",
           "status": "ACTIVE"
         },
         "microstructure_agent": {
-          "invocations": 28,
-          "successes": 28,
+          "invocations": 50,
+          "successes": 50,
           "errors": 0,
           "instruments": [
             "BIRLACABLE",
@@ -96,12 +96,12 @@
             "TATAELXSI",
             "TCS"
           ],
-          "last_ist": "2026-12-16T10:25:00+05:30",
+          "last_ist": "2026-12-16T11:20:00+05:30",
           "status": "ACTIVE"
         },
         "bull_agent": {
-          "invocations": 28,
-          "successes": 28,
+          "invocations": 50,
+          "successes": 50,
           "errors": 0,
           "instruments": [
             "BIRLACABLE",
@@ -110,12 +110,12 @@
             "TATAELXSI",
             "TCS"
           ],
-          "last_ist": "2026-12-16T10:25:00+05:30",
+          "last_ist": "2026-12-16T11:20:00+05:30",
           "status": "ACTIVE"
         },
         "bear_agent": {
-          "invocations": 28,
-          "successes": 28,
+          "invocations": 50,
+          "successes": 50,
           "errors": 0,
           "instruments": [
             "BIRLACABLE",
@@ -124,12 +124,12 @@
             "TATAELXSI",
             "TCS"
           ],
-          "last_ist": "2026-12-16T10:25:00+05:30",
+          "last_ist": "2026-12-16T11:20:00+05:30",
           "status": "ACTIVE"
         },
         "central_directional_agent": {
-          "invocations": 28,
-          "successes": 28,
+          "invocations": 50,
+          "successes": 50,
           "errors": 0,
           "instruments": [
             "BIRLACABLE",
@@ -138,12 +138,12 @@
             "TATAELXSI",
             "TCS"
           ],
-          "last_ist": "2026-12-16T10:25:00+05:30",
+          "last_ist": "2026-12-16T11:20:00+05:30",
           "status": "ACTIVE"
         },
         "central_market_council": {
-          "invocations": 28,
-          "successes": 28,
+          "invocations": 50,
+          "successes": 50,
           "errors": 0,
           "instruments": [
             "BIRLACABLE",
@@ -152,12 +152,12 @@
             "TATAELXSI",
             "TCS"
           ],
-          "last_ist": "2026-12-16T10:25:00+05:30",
+          "last_ist": "2026-12-16T11:20:00+05:30",
           "status": "ACTIVE"
         },
         "setup_scorer_1m": {
-          "invocations": 97,
-          "successes": 97,
+          "invocations": 227,
+          "successes": 227,
           "errors": 0,
           "instruments": [
             "BIRLACABLE",
@@ -166,7 +166,7 @@
             "TATAELXSI",
             "TCS"
           ],
-          "last_ist": "2026-12-16T10:29:00+05:30",
+          "last_ist": "2026-12-16T11:22:00+05:30",
           "status": "ACTIVE"
         }
       },
@@ -185,51 +185,51 @@
           "bull": null,
           "bear": null,
           "disagrees": true,
-          "ts_ist": "2026-12-16T10:25:00+05:30"
+          "ts_ist": "2026-12-16T11:20:00+05:30"
         },
         "RELIANCE": {
+          "central": "BULLISH",
+          "posture": "NEUTRAL",
+          "bull": null,
+          "bear": null,
+          "disagrees": true,
+          "ts_ist": "2026-12-16T11:20:00+05:30"
+        },
+        "TATAELXSI": {
           "central": "BEARISH",
           "posture": "NEUTRAL",
           "bull": null,
           "bear": null,
           "disagrees": true,
-          "ts_ist": "2026-12-16T10:25:00+05:30"
-        },
-        "TATAELXSI": {
-          "central": "BULLISH",
-          "posture": "NEUTRAL",
-          "bull": null,
-          "bear": null,
-          "disagrees": true,
-          "ts_ist": "2026-12-16T10:25:00+05:30"
+          "ts_ist": "2026-12-16T11:20:00+05:30"
         },
         "TCS": {
-          "central": "BULLISH",
+          "central": "BEARISH",
           "posture": "NEUTRAL",
           "bull": null,
           "bear": null,
           "disagrees": true,
-          "ts_ist": "2026-12-16T10:20:00+05:30"
+          "ts_ist": "2026-12-16T11:20:00+05:30"
         }
       },
-      "disagreements": 26
+      "disagreements": 45
     },
     "ops_supervisor_summary": {
       "operating_mode": "NORMAL",
       "recovery_attempts": 0,
-      "inactivity_reviews": 0,
-      "latest_inactivity_classification": null,
+      "inactivity_reviews": 1,
+      "latest_inactivity_classification": "SAFETY_GATE_FILTERED",
       "counterfactual_count": 0
     },
-    "exploration_agent_status": "ACTIVE (executed=7/9)",
+    "exploration_agent_status": "ACTIVE (executed=8/23)",
     "exploration_agent_summary": {
       "agent_version": "paper-exploration-agent-v1",
       "enabled": true,
       "status": "ACTIVE",
-      "invocations": 168,
-      "proposals_made": 9,
-      "proposals_executed": 7,
-      "proposals_rejected": 2,
+      "invocations": 290,
+      "proposals_made": 23,
+      "proposals_executed": 8,
+      "proposals_rejected": 15,
       "max_entries_per_day": 10,
       "max_entries_per_symbol": 2,
       "size_scale": 0.5,
@@ -238,82 +238,82 @@
       "rr_target": 1.8,
       "inactivity_relax_minutes": 15.0,
       "proposals_by_strategy": {
-        "CANDLE_COUNCIL_CONFLUENCE": 6,
+        "CANDLE_COUNCIL_CONFLUENCE": 17,
         "LIQUIDITY_SWEEP_OR_FVG": 2,
-        "SUPERTREND_MTF_MOMENTUM": 1
+        "SUPERTREND_MTF_MOMENTUM": 4
       },
       "latest_proposals": [
         {
-          "symbol": "TCS",
+          "symbol": "RELIANCE",
           "side": "BUY",
           "strategy_tag": "CANDLE_COUNCIL_CONFLUENCE",
           "confidence": 0.72,
-          "executed": true,
-          "quantity": 1,
-          "entry_price": 2583.0,
-          "ml_win_prob": null,
-          "rejection_reason": null,
-          "ts_ist": "2026-12-16T09:56:00+05:30"
-        },
-        {
-          "symbol": "ITC",
-          "side": "BUY",
-          "strategy_tag": "CANDLE_COUNCIL_CONFLUENCE",
-          "confidence": 0.72,
-          "executed": true,
-          "quantity": 12,
-          "entry_price": 299.25,
-          "ml_win_prob": 0.1972,
-          "rejection_reason": null,
-          "ts_ist": "2026-12-16T10:01:00+05:30"
+          "executed": false,
+          "quantity": 0,
+          "entry_price": null,
+          "ml_win_prob": 0.2504,
+          "rejection_reason": "PRE_GATE_REJECTED",
+          "ts_ist": "2026-12-16T11:18:00+05:30"
         },
         {
           "symbol": "RELIANCE",
           "side": "BUY",
           "strategy_tag": "CANDLE_COUNCIL_CONFLUENCE",
           "confidence": 0.72,
-          "executed": true,
-          "quantity": 2,
-          "entry_price": 1262.1,
-          "ml_win_prob": 0.1798,
-          "rejection_reason": null,
-          "ts_ist": "2026-12-16T10:04:00+05:30"
+          "executed": false,
+          "quantity": 0,
+          "entry_price": null,
+          "ml_win_prob": 0.2746,
+          "rejection_reason": "PRE_GATE_REJECTED",
+          "ts_ist": "2026-12-16T11:19:00+05:30"
         },
         {
-          "symbol": "TCS",
-          "side": "BUY",
-          "strategy_tag": "SUPERTREND_MTF_MOMENTUM",
-          "confidence": 0.66,
-          "executed": true,
-          "quantity": 1,
-          "entry_price": 2597.0,
-          "ml_win_prob": 0.1953,
-          "rejection_reason": null,
-          "ts_ist": "2026-12-16T10:22:00+05:30"
-        },
-        {
-          "symbol": "TATAELXSI",
+          "symbol": "RELIANCE",
           "side": "BUY",
           "strategy_tag": "CANDLE_COUNCIL_CONFLUENCE",
           "confidence": 0.72,
-          "executed": true,
-          "quantity": 1,
-          "entry_price": 3717.4,
-          "ml_win_prob": 0.2228,
-          "rejection_reason": null,
-          "ts_ist": "2026-12-16T10:25:00+05:30"
+          "executed": false,
+          "quantity": 0,
+          "entry_price": null,
+          "ml_win_prob": 0.259,
+          "rejection_reason": "PRE_GATE_REJECTED",
+          "ts_ist": "2026-12-16T11:20:00+05:30"
+        },
+        {
+          "symbol": "RELIANCE",
+          "side": "BUY",
+          "strategy_tag": "CANDLE_COUNCIL_CONFLUENCE",
+          "confidence": 0.72,
+          "executed": false,
+          "quantity": 0,
+          "entry_price": null,
+          "ml_win_prob": 0.253,
+          "rejection_reason": "PRE_GATE_REJECTED",
+          "ts_ist": "2026-12-16T11:21:00+05:30"
+        },
+        {
+          "symbol": "RELIANCE",
+          "side": "BUY",
+          "strategy_tag": "SUPERTREND_MTF_MOMENTUM",
+          "confidence": 0.66,
+          "executed": false,
+          "quantity": 0,
+          "entry_price": null,
+          "ml_win_prob": 0.2399,
+          "rejection_reason": "PRE_GATE_REJECTED",
+          "ts_ist": "2026-12-16T11:22:00+05:30"
         }
       ],
-      "last_eval_ist": "2026-12-16T10:29:00+05:30"
+      "last_eval_ist": "2026-12-16T11:22:00+05:30"
     },
     "post_session_learning_status": "COMPLETED"
   },
   "preflight": null,
   "session_artifacts": {
     "exists": true,
-    "file_count": 20,
+    "file_count": 23,
     "parquet_files": 0,
-    "latest_mtime_ist": "2026-12-16T10:29:00.618401+05:30"
+    "latest_mtime_ist": "2026-12-16T11:22:00.704811+05:30"
   },
   "live_paper_state": null,
   "post_eval_summary": {
@@ -346,30 +346,30 @@
     "ready_for_recalibration": false
   },
   "recent_log_tail": [
-    "[2026-12-16 14:30:00 +11:00] [SESSION] {\"ts_ist\": \"2026-12-16T09:00:00.194813+05:30\", \"event\": \"upstox_market_info\", \"trading_mode\": \"PAPER\", \"live_orders_enabled\": false, \"segment_status\": {\"BCD_FO\": \"NORMAL_CLOSE\", \"BSE_INDEX\": \"CLOSING_END\", \"NSE_COM\": \"NORMAL_OPEN\", \"BSE_EQ\": \"CLOSING_END\", \"MCX_FO\": \"NORMAL_OPEN\", \"NCD_FO\": \"NORMAL_OPEN\", \"MCX_INDEX\": \"NORMAL_OPEN\", \"NSE_EG\": \"PRE_OPEN_END\", \"NSE_EQ\": \"PRE_OPEN_START\", \"BSE_FO\": \"PRE_OPEN_START\", \"US_EQ\": \"NORMAL_CLOSE\", \"NSE_INDEX\": \"PRE_OPEN_START\", \"NSE_FO\": \"NORMAL_CLOSE\"}}",
-    "[2026-12-16 14:30:00 +11:00] [SESSION] {\"ts_ist\": \"2026-12-16T09:00:00.294687+05:30\", \"event\": \"upstox_market_info\", \"trading_mode\": \"PAPER\", \"live_orders_enabled\": false, \"segment_status\": {\"BCD_FO\": \"NORMAL_CLOSE\", \"BSE_INDEX\": \"CLOSING_END\", \"NSE_COM\": \"NORMAL_OPEN\", \"BSE_EQ\": \"PRE_OPEN_START\", \"MCX_FO\": \"NORMAL_OPEN\", \"NCD_FO\": \"NORMAL_OPEN\", \"MCX_INDEX\": \"NORMAL_OPEN\", \"NSE_EG\": \"PRE_OPEN_END\", \"NSE_EQ\": \"PRE_OPEN_START\", \"BSE_FO\": \"PRE_OPEN_START\", \"US_EQ\": \"NORMAL_CLOSE\", \"NSE_INDEX\": \"PRE_OPEN_START\", \"NSE_FO\": \"NORMAL_CLOSE\"}}",
-    "[2026-12-16 14:30:00 +11:00] [SESSION] {\"ts_ist\": \"2026-12-16T09:00:00.315465+05:30\", \"event\": \"upstox_market_info\", \"trading_mode\": \"PAPER\", \"live_orders_enabled\": false, \"segment_status\": {\"BCD_FO\": \"NORMAL_CLOSE\", \"BSE_INDEX\": \"PRE_OPEN_START\", \"NSE_COM\": \"NORMAL_OPEN\", \"BSE_EQ\": \"PRE_OPEN_START\", \"MCX_FO\": \"NORMAL_OPEN\", \"NCD_FO\": \"NORMAL_OPEN\", \"MCX_INDEX\": \"NORMAL_OPEN\", \"NSE_EG\": \"PRE_OPEN_END\", \"NSE_EQ\": \"PRE_OPEN_START\", \"BSE_FO\": \"PRE_OPEN_START\", \"US_EQ\": \"NORMAL_CLOSE\", \"NSE_INDEX\": \"PRE_OPEN_START\", \"NSE_FO\": \"NORMAL_CLOSE\"}}",
-    "[2026-12-16 14:30:00 +11:00] [SESSION] {\"ts_ist\": \"2026-12-16T09:00:00.381066+05:30\", \"event\": \"upstox_market_info\", \"trading_mode\": \"PAPER\", \"live_orders_enabled\": false, \"segment_status\": {\"BCD_FO\": \"NORMAL_CLOSE\", \"BSE_INDEX\": \"PRE_OPEN_START\", \"NSE_COM\": \"NORMAL_OPEN\", \"BSE_EQ\": \"PRE_OPEN_START\", \"MCX_FO\": \"NORMAL_OPEN\", \"NCD_FO\": \"NORMAL_OPEN\", \"MCX_INDEX\": \"NORMAL_OPEN\", \"NSE_EG\": \"PRE_OPEN_END\", \"NSE_EQ\": \"PRE_OPEN_START\", \"BSE_FO\": \"PRE_OPEN_START\", \"US_EQ\": \"NORMAL_CLOSE\", \"NSE_INDEX\": \"PRE_OPEN_START\", \"NSE_FO\": \"PRE_OPEN_START\"}}",
-    "[2026-12-16 14:30:00 +11:00] [SESSION] {\"ts_ist\": \"2026-12-16T09:00:00.466159+05:30\", \"event\": \"upstox_market_info\", \"trading_mode\": \"PAPER\", \"live_orders_enabled\": false, \"segment_status\": {\"BCD_FO\": \"NORMAL_CLOSE\", \"BSE_INDEX\": \"PRE_OPEN_START\", \"NSE_COM\": \"NORMAL_OPEN\", \"BSE_EQ\": \"PRE_OPEN_START\", \"MCX_FO\": \"NORMAL_OPEN\", \"NCD_FO\": \"NORMAL_OPEN\", \"MCX_INDEX\": \"NORMAL_OPEN\", \"NSE_EG\": \"NORMAL_OPEN\", \"NSE_EQ\": \"PRE_OPEN_START\", \"BSE_FO\": \"PRE_OPEN_START\", \"US_EQ\": \"NORMAL_CLOSE\", \"NSE_INDEX\": \"PRE_OPEN_START\", \"NSE_FO\": \"PRE_OPEN_START\"}}",
-    "[2026-12-16 14:30:00 +11:00] [SESSION] {\"ts_ist\": \"2026-12-16T09:00:00.573113+05:30\", \"event\": \"upstox_market_info\", \"trading_mode\": \"PAPER\", \"live_orders_enabled\": false, \"segment_status\": {\"BCD_FO\": \"NORMAL_OPEN\", \"BSE_INDEX\": \"PRE_OPEN_START\", \"NSE_COM\": \"NORMAL_OPEN\", \"BSE_EQ\": \"PRE_OPEN_START\", \"MCX_FO\": \"NORMAL_OPEN\", \"NCD_FO\": \"NORMAL_OPEN\", \"MCX_INDEX\": \"NORMAL_OPEN\", \"NSE_EG\": \"NORMAL_OPEN\", \"NSE_EQ\": \"PRE_OPEN_START\", \"BSE_FO\": \"PRE_OPEN_START\", \"US_EQ\": \"NORMAL_CLOSE\", \"NSE_INDEX\": \"PRE_OPEN_START\", \"NSE_FO\": \"PRE_OPEN_START\"}}",
-    "[2026-12-16 14:34:59 +11:00] [SESSION] {\"ts_ist\": \"2026-12-16T09:04:59.858911+05:30\", \"event\": \"upstox_market_info\", \"trading_mode\": \"PAPER\", \"live_orders_enabled\": false, \"segment_status\": {\"BCD_FO\": \"NORMAL_OPEN\", \"BSE_INDEX\": \"PRE_OPEN_START\", \"NSE_COM\": \"NORMAL_OPEN\", \"BSE_EQ\": \"PRE_OPEN_START\", \"MCX_FO\": \"NORMAL_OPEN\", \"NCD_FO\": \"NORMAL_OPEN\", \"MCX_INDEX\": \"NORMAL_OPEN\", \"NSE_EG\": \"NORMAL_OPEN\", \"NSE_EQ\": \"PRE_OPEN_START\", \"BSE_FO\": \"PRE_OPEN_START\", \"US_EQ\": \"NORMAL_CLOSE\", \"NSE_INDEX\": \"PRE_OPEN_START\", \"NSE_FO\": \"PRE_OPEN_START\"}}",
-    "[2026-12-16 14:35:00 +11:00] [SESSION] {\"ts_ist\": \"2026-12-16T09:05:00.059579+05:30\", \"event\": \"upstox_market_info\", \"trading_mode\": \"PAPER\", \"live_orders_enabled\": false, \"segment_status\": {\"BCD_FO\": \"NORMAL_OPEN\", \"BSE_INDEX\": \"PRE_OPEN_START\", \"NSE_COM\": \"NORMAL_OPEN\", \"BSE_EQ\": \"PRE_OPEN_START\", \"MCX_FO\": \"NORMAL_OPEN\", \"NCD_FO\": \"NORMAL_OPEN\", \"MCX_INDEX\": \"NORMAL_OPEN\", \"NSE_EG\": \"NORMAL_OPEN\", \"NSE_EQ\": \"PRE_OPEN_START\", \"BSE_FO\": \"PRE_OPEN_START\", \"US_EQ\": \"NORMAL_CLOSE\", \"NSE_INDEX\": \"PRE_OPEN_START\", \"NSE_FO\": \"PRE_OPEN_START\"}}",
-    "[2026-12-16 14:35:00 +11:00] [SESSION] {\"ts_ist\": \"2026-12-16T09:05:00.191648+05:30\", \"event\": \"upstox_market_info\", \"trading_mode\": \"PAPER\", \"live_orders_enabled\": false, \"segment_status\": {\"BCD_FO\": \"NORMAL_OPEN\", \"BSE_INDEX\": \"PRE_OPEN_START\", \"NSE_COM\": \"NORMAL_OPEN\", \"BSE_EQ\": \"PRE_OPEN_START\", \"MCX_FO\": \"NORMAL_OPEN\", \"NCD_FO\": \"NORMAL_OPEN\", \"MCX_INDEX\": \"NORMAL_OPEN\", \"NSE_EG\": \"NORMAL_OPEN\", \"NSE_EQ\": \"PRE_OPEN_START\", \"BSE_FO\": \"PRE_OPEN_START\", \"US_EQ\": \"NORMAL_CLOSE\", \"NSE_INDEX\": \"PRE_OPEN_START\", \"NSE_FO\": \"PRE_OPEN_START\"}}",
-    "[2026-12-16 14:35:00 +11:00] [SESSION] {\"ts_ist\": \"2026-12-16T09:05:00.200443+05:30\", \"event\": \"upstox_market_info\", \"trading_mode\": \"PAPER\", \"live_orders_enabled\": false, \"segment_status\": {\"BCD_FO\": \"NORMAL_OPEN\", \"BSE_INDEX\": \"PRE_OPEN_START\", \"NSE_COM\": \"NORMAL_OPEN\", \"BSE_EQ\": \"PRE_OPEN_START\", \"MCX_FO\": \"NORMAL_OPEN\", \"NCD_FO\": \"NORMAL_OPEN\", \"MCX_INDEX\": \"NORMAL_OPEN\", \"NSE_EG\": \"NORMAL_OPEN\", \"NSE_EQ\": \"PRE_OPEN_START\", \"BSE_FO\": \"PRE_OPEN_START\", \"US_EQ\": \"NORMAL_CLOSE\", \"NSE_INDEX\": \"PRE_OPEN_START\", \"NSE_FO\": \"PRE_OPEN_START\"}}",
-    "[2026-12-16 14:35:00 +11:00] [SESSION] {\"ts_ist\": \"2026-12-16T09:05:00.303694+05:30\", \"event\": \"upstox_market_info\", \"trading_mode\": \"PAPER\", \"live_orders_enabled\": false, \"segment_status\": {\"BCD_FO\": \"NORMAL_OPEN\", \"BSE_INDEX\": \"PRE_OPEN_START\", \"NSE_COM\": \"NORMAL_OPEN\", \"BSE_EQ\": \"PRE_OPEN_START\", \"MCX_FO\": \"NORMAL_OPEN\", \"NCD_FO\": \"NORMAL_OPEN\", \"MCX_INDEX\": \"NORMAL_OPEN\", \"NSE_EG\": \"NORMAL_OPEN\", \"NSE_EQ\": \"PRE_OPEN_START\", \"BSE_FO\": \"PRE_OPEN_START\", \"US_EQ\": \"NORMAL_CLOSE\", \"NSE_INDEX\": \"PRE_OPEN_START\", \"NSE_FO\": \"PRE_OPEN_START\"}}",
-    "[2026-12-16 14:35:00 +11:00] [SESSION] {\"ts_ist\": \"2026-12-16T09:05:00.312081+05:30\", \"event\": \"upstox_market_info\", \"trading_mode\": \"PAPER\", \"live_orders_enabled\": false, \"segment_status\": {\"BCD_FO\": \"NORMAL_OPEN\", \"BSE_INDEX\": \"PRE_OPEN_START\", \"NSE_COM\": \"NORMAL_OPEN\", \"BSE_EQ\": \"PRE_OPEN_START\", \"MCX_FO\": \"NORMAL_OPEN\", \"NCD_FO\": \"NORMAL_OPEN\", \"MCX_INDEX\": \"NORMAL_OPEN\", \"NSE_EG\": \"NORMAL_OPEN\", \"NSE_EQ\": \"PRE_OPEN_START\", \"BSE_FO\": \"PRE_OPEN_START\", \"US_EQ\": \"NORMAL_CLOSE\", \"NSE_INDEX\": \"PRE_OPEN_START\", \"NSE_FO\": \"PRE_OPEN_START\"}}",
-    "[2026-12-16 14:38:01 +11:00] [SESSION] {\"ts_ist\": \"2026-12-16T09:08:01.169011+05:30\", \"event\": \"upstox_market_info\", \"trading_mode\": \"PAPER\", \"live_orders_enabled\": false, \"segment_status\": {\"BCD_FO\": \"NORMAL_OPEN\", \"BSE_INDEX\": \"PRE_OPEN_START\", \"NSE_COM\": \"NORMAL_OPEN\", \"BSE_EQ\": \"PRE_OPEN_START\", \"MCX_FO\": \"NORMAL_OPEN\", \"NCD_FO\": \"NORMAL_OPEN\", \"MCX_INDEX\": \"NORMAL_OPEN\", \"NSE_EG\": \"NORMAL_OPEN\", \"NSE_EQ\": \"PRE_OPEN_START\", \"BSE_FO\": \"PRE_OPEN_END\", \"US_EQ\": \"NORMAL_CLOSE\", \"NSE_INDEX\": \"PRE_OPEN_START\", \"NSE_FO\": \"PRE_OPEN_START\"}}",
-    "[2026-12-16 14:52:26 +11:00] [SESSION] {\"ts_ist\": \"2026-12-16T09:22:26.940486+05:30\", \"event\": \"upstox_feed_stale\", \"trading_mode\": \"PAPER\", \"live_orders_enabled\": false, \"stale_threshold_sec\": 30.0}",
-    "[2026-12-16 14:52:26 +11:00] [SESSION] {\"ts_ist\": \"2026-12-16T09:22:26.942908+05:30\", \"event\": \"upstox_ws_disconnected\", \"trading_mode\": \"PAPER\", \"live_orders_enabled\": false, \"error_type\": \"ConnectionClosedError\", \"attempt\": 1}",
-    "[2026-12-16 14:52:28 +11:00] [SESSION] {\"ts_ist\": \"2026-12-16T09:22:28.121959+05:30\", \"event\": \"upstox_ws_authorize_network_error\", \"trading_mode\": \"PAPER\", \"live_orders_enabled\": false, \"error\": \"ConnectError: [Errno 11001] getaddrinfo failed\"}",
-    "[2026-12-16 14:52:28 +11:00] [SESSION] {\"ts_ist\": \"2026-12-16T09:22:28.122591+05:30\", \"event\": \"upstox_ws_reconnect_backoff\", \"trading_mode\": \"PAPER\", \"live_orders_enabled\": false, \"attempt\": 2, \"delay_seconds\": 0.99, \"reason\": \"UpstoxAuthError\"}",
-    "[2026-12-16 14:52:29 +11:00] [SESSION] {\"ts_ist\": \"2026-12-16T09:22:29.163601+05:30\", \"event\": \"upstox_ws_authorize_network_error\", \"trading_mode\": \"PAPER\", \"live_orders_enabled\": false, \"error\": \"ConnectError: [Errno 11001] getaddrinfo failed\"}",
-    "[2026-12-16 14:52:29 +11:00] [SESSION] {\"ts_ist\": \"2026-12-16T09:22:29.164144+05:30\", \"event\": \"upstox_ws_reconnect_backoff\", \"trading_mode\": \"PAPER\", \"live_orders_enabled\": false, \"attempt\": 3, \"delay_seconds\": 1.89, \"reason\": \"UpstoxAuthError\"}",
-    "[2026-12-16 14:52:31 +11:00] [SESSION] {\"ts_ist\": \"2026-12-16T09:22:31.141079+05:30\", \"event\": \"upstox_ws_authorize_network_error\", \"trading_mode\": \"PAPER\", \"live_orders_enabled\": false, \"error\": \"ConnectError: [Errno 11001] getaddrinfo failed\"}",
-    "[2026-12-16 14:52:31 +11:00] [SESSION] {\"ts_ist\": \"2026-12-16T09:22:31.141598+05:30\", \"event\": \"upstox_ws_reconnect_backoff\", \"trading_mode\": \"PAPER\", \"live_orders_enabled\": false, \"attempt\": 4, \"delay_seconds\": 3.76, \"reason\": \"UpstoxAuthError\"}",
-    "[2026-12-16 15:08:28 +11:00] [SESSION] {\"ts_ist\": \"2026-12-16T09:38:28.446487+05:30\", \"event\": \"upstox_ws_authorized\", \"trading_mode\": \"PAPER\", \"live_orders_enabled\": false, \"ws_uri_redacted\": \"wss://wsfeeder-api.upstox.com/market-data-feeder/v3/upstox-developer-api/feeds?requestId=[REDACTED]&code=[REDACTED]",
-    "[2026-12-16 15:08:29 +11:00] [SESSION] {\"ts_ist\": \"2026-12-16T09:38:29.111344+05:30\", \"event\": \"upstox_ws_connected\", \"trading_mode\": \"PAPER\", \"live_orders_enabled\": false, \"attempt\": 5, \"symbols\": [\"RELIANCE\", \"TCS\", \"ITC\", \"TATAELXSI\", \"BIRLACABLE\"]}",
-    "[2026-12-16 15:08:29 +11:00] [SESSION] {\"ts_ist\": \"2026-12-16T09:38:29.112107+05:30\", \"event\": \"upstox_ws_subscribed\", \"trading_mode\": \"PAPER\", \"live_orders_enabled\": false, \"mode\": \"full\", \"instrument_count\": 5, \"instrument_keys\": [\"NSE_EQ|INE002A01018\", \"NSE_EQ|INE467B01029\", \"NSE_EQ|INE154A01025\", \"NSE_EQ|INE670A01012\", \"NSE_EQ|INE800A01015\"]}",
-    "[2026-12-16 15:08:29 +11:00] [SESSION] {\"ts_ist\": \"2026-12-16T09:38:29.112501+05:30\", \"event\": \"upstox_market_info\", \"trading_mode\": \"PAPER\", \"live_orders_enabled\": false, \"segment_status\": {\"BCD_FO\": \"NORMAL_OPEN\", \"BSE_INDEX\": \"NORMAL_OPEN\", \"NSE_COM\": \"NORMAL_OPEN\", \"BSE_EQ\": \"NORMAL_OPEN\", \"MCX_FO\": \"NORMAL_OPEN\", \"NCD_FO\": \"NORMAL_OPEN\", \"MCX_INDEX\": \"NORMAL_OPEN\", \"NSE_EG\": \"NORMAL_OPEN\", \"NSE_EQ\": \"NORMAL_OPEN\", \"BSE_FO\": \"NORMAL_OPEN\", \"US_EQ\": \"NORMAL_CLOSE\", \"NSE_INDEX\": \"NORMAL_OPEN\", \"NSE_FO\": \"NORMAL_OPEN\"}}"
+    "[2026-12-16 16:30:16 +11:00] [SESSION] {\"ts_ist\": \"2026-12-16T11:00:16.599616+05:30\", \"event\": \"upstox_feed_stale\", \"trading_mode\": \"PAPER\", \"live_orders_enabled\": false, \"stale_threshold_sec\": 30.0}",
+    "[2026-12-16 16:30:16 +11:00] [SESSION] {\"ts_ist\": \"2026-12-16T11:00:16.601211+05:30\", \"event\": \"upstox_ws_disconnected\", \"trading_mode\": \"PAPER\", \"live_orders_enabled\": false, \"error_type\": \"ConnectionClosedError\", \"attempt\": 7}",
+    "[2026-12-16 16:30:17 +11:00] [SESSION] {\"ts_ist\": \"2026-12-16T11:00:17.510019+05:30\", \"event\": \"upstox_ws_authorize_network_error\", \"trading_mode\": \"PAPER\", \"live_orders_enabled\": false, \"error\": \"ConnectError: [Errno 11001] getaddrinfo failed\"}",
+    "[2026-12-16 16:30:17 +11:00] [SESSION] {\"ts_ist\": \"2026-12-16T11:00:17.510205+05:30\", \"event\": \"upstox_ws_reconnect_backoff\", \"trading_mode\": \"PAPER\", \"live_orders_enabled\": false, \"attempt\": 8, \"delay_seconds\": 0.96, \"reason\": \"UpstoxAuthError\"}",
+    "[2026-12-16 16:30:18 +11:00] [SESSION] {\"ts_ist\": \"2026-12-16T11:00:18.497395+05:30\", \"event\": \"upstox_ws_authorize_network_error\", \"trading_mode\": \"PAPER\", \"live_orders_enabled\": false, \"error\": \"ConnectError: [Errno 11001] getaddrinfo failed\"}",
+    "[2026-12-16 16:30:18 +11:00] [SESSION] {\"ts_ist\": \"2026-12-16T11:00:18.497595+05:30\", \"event\": \"upstox_ws_reconnect_backoff\", \"trading_mode\": \"PAPER\", \"live_orders_enabled\": false, \"attempt\": 9, \"delay_seconds\": 2.19, \"reason\": \"UpstoxAuthError\"}",
+    "[2026-12-16 16:30:20 +11:00] [SESSION] {\"ts_ist\": \"2026-12-16T11:00:20.970976+05:30\", \"event\": \"upstox_ws_authorized\", \"trading_mode\": \"PAPER\", \"live_orders_enabled\": false, \"ws_uri_redacted\": \"wss://wsfeeder-api.upstox.com/market-data-feeder/v3/upstox-developer-api/feeds?requestId=[REDACTED]&code=[REDACTED]",
+    "[2026-12-16 16:30:21 +11:00] [SESSION] {\"ts_ist\": \"2026-12-16T11:00:21.584470+05:30\", \"event\": \"upstox_ws_connected\", \"trading_mode\": \"PAPER\", \"live_orders_enabled\": false, \"attempt\": 10, \"symbols\": [\"RELIANCE\", \"TCS\", \"ITC\", \"TATAELXSI\", \"BIRLACABLE\"]}",
+    "[2026-12-16 16:30:21 +11:00] [SESSION] {\"ts_ist\": \"2026-12-16T11:00:21.585272+05:30\", \"event\": \"upstox_ws_subscribed\", \"trading_mode\": \"PAPER\", \"live_orders_enabled\": false, \"mode\": \"full\", \"instrument_count\": 5, \"instrument_keys\": [\"NSE_EQ|INE002A01018\", \"NSE_EQ|INE467B01029\", \"NSE_EQ|INE154A01025\", \"NSE_EQ|INE670A01012\", \"NSE_EQ|INE800A01015\"]}",
+    "[2026-12-16 16:30:21 +11:00] [SESSION] {\"ts_ist\": \"2026-12-16T11:00:21.586122+05:30\", \"event\": \"upstox_market_info\", \"trading_mode\": \"PAPER\", \"live_orders_enabled\": false, \"segment_status\": {\"BCD_FO\": \"NORMAL_OPEN\", \"BSE_INDEX\": \"NORMAL_OPEN\", \"NSE_COM\": \"NORMAL_OPEN\", \"BSE_EQ\": \"NORMAL_OPEN\", \"MCX_FO\": \"NORMAL_OPEN\", \"NCD_FO\": \"NORMAL_OPEN\", \"NSE_EG\": \"NORMAL_OPEN\", \"NSE_EQ\": \"NORMAL_OPEN\", \"BSE_FO\": \"NORMAL_OPEN\", \"US_EQ\": \"NORMAL_CLOSE\", \"NSE_INDEX\": \"NORMAL_OPEN\", \"NSE_FO\": \"NORMAL_OPEN\"}}",
+    "[2026-12-16 16:46:26 +11:00] [SESSION] {\"ts_ist\": \"2026-12-16T11:16:26.900793+05:30\", \"event\": \"upstox_feed_stale\", \"trading_mode\": \"PAPER\", \"live_orders_enabled\": false, \"stale_threshold_sec\": 30.0}",
+    "[2026-12-16 16:46:26 +11:00] [SESSION] {\"ts_ist\": \"2026-12-16T11:16:26.906096+05:30\", \"event\": \"upstox_ws_disconnected\", \"trading_mode\": \"PAPER\", \"live_orders_enabled\": false, \"error_type\": \"ConnectionClosedError\", \"attempt\": 10}",
+    "[2026-12-16 16:46:28 +11:00] [SESSION] {\"ts_ist\": \"2026-12-16T11:16:28.382168+05:30\", \"event\": \"upstox_ws_authorized\", \"trading_mode\": \"PAPER\", \"live_orders_enabled\": false, \"ws_uri_redacted\": \"wss://wsfeeder-api.upstox.com/market-data-feeder/v3/upstox-developer-api/feeds?requestId=[REDACTED]&code=[REDACTED]",
+    "[2026-12-16 16:46:29 +11:00] [SESSION] {\"ts_ist\": \"2026-12-16T11:16:29.097092+05:30\", \"event\": \"upstox_ws_connected\", \"trading_mode\": \"PAPER\", \"live_orders_enabled\": false, \"attempt\": 11, \"symbols\": [\"RELIANCE\", \"TCS\", \"ITC\", \"TATAELXSI\", \"BIRLACABLE\"]}",
+    "[2026-12-16 16:46:29 +11:00] [SESSION] {\"ts_ist\": \"2026-12-16T11:16:29.097603+05:30\", \"event\": \"upstox_ws_subscribed\", \"trading_mode\": \"PAPER\", \"live_orders_enabled\": false, \"mode\": \"full\", \"instrument_count\": 5, \"instrument_keys\": [\"NSE_EQ|INE002A01018\", \"NSE_EQ|INE467B01029\", \"NSE_EQ|INE154A01025\", \"NSE_EQ|INE670A01012\", \"NSE_EQ|INE800A01015\"]}",
+    "[2026-12-16 16:46:29 +11:00] [SESSION] {\"ts_ist\": \"2026-12-16T11:16:29.097908+05:30\", \"event\": \"upstox_market_info\", \"trading_mode\": \"PAPER\", \"live_orders_enabled\": false, \"segment_status\": {\"BCD_FO\": \"NORMAL_OPEN\", \"BSE_INDEX\": \"NORMAL_OPEN\", \"NSE_COM\": \"NORMAL_OPEN\", \"BSE_EQ\": \"NORMAL_OPEN\", \"MCX_FO\": \"NORMAL_OPEN\", \"NCD_FO\": \"NORMAL_OPEN\", \"MCX_INDEX\": \"NORMAL_OPEN\", \"NSE_EG\": \"NORMAL_OPEN\", \"NSE_EQ\": \"NORMAL_OPEN\", \"BSE_FO\": \"NORMAL_OPEN\", \"US_EQ\": \"NORMAL_CLOSE\", \"NSE_INDEX\": \"NORMAL_OPEN\", \"NSE_FO\": \"NORMAL_OPEN\"}}",
+    "[2026-12-16 16:50:10 +11:00] [SESSION] {\"ts_ist\": \"2026-12-16T11:20:10.275429+05:30\", \"event\": \"upstox_ws_disconnected\", \"trading_mode\": \"PAPER\", \"live_orders_enabled\": false, \"error_type\": \"ConnectionClosedError\", \"attempt\": 11}",
+    "[2026-12-16 16:50:11 +11:00] [SESSION] {\"ts_ist\": \"2026-12-16T11:20:11.189943+05:30\", \"event\": \"upstox_ws_authorize_network_error\", \"trading_mode\": \"PAPER\", \"live_orders_enabled\": false, \"error\": \"ConnectError: [Errno 11001] getaddrinfo failed\"}",
+    "[2026-12-16 16:50:11 +11:00] [SESSION] {\"ts_ist\": \"2026-12-16T11:20:11.190128+05:30\", \"event\": \"upstox_ws_reconnect_backoff\", \"trading_mode\": \"PAPER\", \"live_orders_enabled\": false, \"attempt\": 12, \"delay_seconds\": 1.11, \"reason\": \"UpstoxAuthError\"}",
+    "[2026-12-16 16:50:12 +11:00] [SESSION] {\"ts_ist\": \"2026-12-16T11:20:12.315842+05:30\", \"event\": \"upstox_ws_authorize_network_error\", \"trading_mode\": \"PAPER\", \"live_orders_enabled\": false, \"error\": \"ConnectError: [Errno 11001] getaddrinfo failed\"}",
+    "[2026-12-16 16:50:12 +11:00] [SESSION] {\"ts_ist\": \"2026-12-16T11:20:12.315968+05:30\", \"event\": \"upstox_ws_reconnect_backoff\", \"trading_mode\": \"PAPER\", \"live_orders_enabled\": false, \"attempt\": 13, \"delay_seconds\": 2.09, \"reason\": \"UpstoxAuthError\"}",
+    "[2026-12-16 16:50:14 +11:00] [SESSION] {\"ts_ist\": \"2026-12-16T11:20:14.739865+05:30\", \"event\": \"upstox_ws_authorized\", \"trading_mode\": \"PAPER\", \"live_orders_enabled\": false, \"ws_uri_redacted\": \"wss://wsfeeder-api.upstox.com/market-data-feeder/v3/upstox-developer-api/feeds?requestId=[REDACTED]&code=[REDACTED]",
+    "[2026-12-16 16:50:15 +11:00] [SESSION] {\"ts_ist\": \"2026-12-16T11:20:15.450048+05:30\", \"event\": \"upstox_ws_connected\", \"trading_mode\": \"PAPER\", \"live_orders_enabled\": false, \"attempt\": 14, \"symbols\": [\"RELIANCE\", \"TCS\", \"ITC\", \"TATAELXSI\", \"BIRLACABLE\"]}",
+    "[2026-12-16 16:50:15 +11:00] [SESSION] {\"ts_ist\": \"2026-12-16T11:20:15.451369+05:30\", \"event\": \"upstox_ws_subscribed\", \"trading_mode\": \"PAPER\", \"live_orders_enabled\": false, \"mode\": \"full\", \"instrument_count\": 5, \"instrument_keys\": [\"NSE_EQ|INE002A01018\", \"NSE_EQ|INE467B01029\", \"NSE_EQ|INE154A01025\", \"NSE_EQ|INE670A01012\", \"NSE_EQ|INE800A01015\"]}",
+    "[2026-12-16 16:50:15 +11:00] [SESSION] {\"ts_ist\": \"2026-12-16T11:20:15.452259+05:30\", \"event\": \"upstox_market_info\", \"trading_mode\": \"PAPER\", \"live_orders_enabled\": false, \"segment_status\": {\"BCD_FO\": \"NORMAL_OPEN\", \"BSE_INDEX\": \"NORMAL_OPEN\", \"NSE_COM\": \"NORMAL_OPEN\", \"BSE_EQ\": \"NORMAL_OPEN\", \"MCX_FO\": \"NORMAL_OPEN\", \"NCD_FO\": \"NORMAL_OPEN\", \"MCX_INDEX\": \"NORMAL_OPEN\", \"NSE_EG\": \"NORMAL_OPEN\", \"NSE_EQ\": \"NORMAL_OPEN\", \"BSE_FO\": \"NORMAL_OPEN\", \"US_EQ\": \"NORMAL_CLOSE\", \"NSE_INDEX\": \"NORMAL_OPEN\", \"NSE_FO\": \"NORMAL_OPEN\"}}"
   ]
 }
