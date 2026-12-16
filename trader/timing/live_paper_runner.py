@@ -75,6 +75,10 @@ from trader.timing.candle_timing_agent import (
     TimingAssessment,
     TimingDecision,
 )
+from trader.agents.paper_exploration_agent import (
+    PaperExplorationAgent,
+    PaperExplorationConfig,
+)
 from trader.timing.autonomous_ops_supervisor import AutonomousOpsSupervisor
 from trader.timing.shadow_ai_orchestrator import ShadowAIOrchestrator
 from trader.timing.central_directional_agent import DirectionalBias
@@ -163,11 +167,14 @@ class LivePaperConfig:
     rr_target: float = 2.5
     adx_min: float = 20.0
     cooldown_bars: int = 5
+    post_loss_cooldown_bars: int = 15
     max_entries_per_day: int = 4
     min_reward_to_friction: float = 3.0
     chandelier_atr_mult: float = 2.0
+    chandelier_arm_r_trigger: float = 0.8
+    chandelier_min_stop_pct: float = 0.0025
     breakeven_r_trigger: float = 1.2
-    breakeven_fee_buffer_pct: float = 0.0012
+    breakeven_fee_buffer_pct: float = 0.0025
     auto_direction: bool = True
     requested_quantity: int = 50
     min_ml_win_prob: float | None = None
@@ -176,6 +183,11 @@ class LivePaperConfig:
     eod_max_observation_age_seconds: float = DEFAULT_EOD_MAX_OBSERVATION_AGE_SECONDS
     watchdog_poll_interval_seconds: float = 1.0
     eod_persistence_max_retries: int = 3
+    enable_exploration_agent: bool = False
+    exploration_max_entries_per_day: int = 6
+    exploration_size_scale: float = 0.5
+    exploration_inactivity_minutes: float = 15.0
+    exploration_min_ml_win_prob: float | None = 0.30
 
 
 @dataclass
@@ -451,6 +463,23 @@ class LivePaperTradingRunner:
             except Exception:
                 self.ops_supervisor = None
 
+        self.exploration_agent: PaperExplorationAgent | None = None
+        if self.config.enable_exploration_agent:
+            _exp_sess_id = (
+                f"{self._now_fn().date().isoformat()}-{self.adapter.provider_name}-{self.config.strategy_profile}"
+            )
+            self.exploration_agent = PaperExplorationAgent(
+                config=PaperExplorationConfig(
+                    enabled=True,
+                    max_exploration_entries_per_day=int(self.config.exploration_max_entries_per_day),
+                    size_scale=float(self.config.exploration_size_scale),
+                    inactivity_relax_minutes=float(self.config.exploration_inactivity_minutes),
+                    min_ml_win_prob=self.config.exploration_min_ml_win_prob,
+                ),
+                output_dir=self.output_dir,
+                session_id=_exp_sess_id,
+            )
+
         # Mandatory 5-tier governed stack (NO private _open_positions or _equity_inr bypass!)
         self.portfolio = portfolio or IntradayPaperPortfolio(initial_capital=float(self.config.initial_capital_inr))
         if execution_gate is not None:
@@ -497,6 +526,9 @@ class LivePaperTradingRunner:
         self._cooldown_left: dict[str, int] = defaultdict(int)
         self._entries_today: dict[tuple[str, date], int] = defaultdict(int)
         self._trades: list[LivePaperTrade] = []
+        self._trades_log_path: Path = self.output_dir / "live_paper_trades.jsonl"
+        self._synced_portfolio_closed_count: int = len(self.portfolio.closed_trades)
+        self._hydrate_prior_session_trades()
         self._bars_1m_evaluated: int = 0
         self._gate_rejections_count: int = 0
         self._last_direction_by_symbol: dict[str, str] = {}
@@ -902,6 +934,69 @@ class LivePaperTradingRunner:
         """Return current IST datetime from injectable clock."""
         return self._now_fn().astimezone(IST_TZ)
 
+    def _hydrate_prior_session_trades(self) -> None:
+        """Restore same-day closed trades from append-only live_paper_trades.jsonl on restart."""
+        if not self._trades_log_path.exists():
+            return
+        try:
+            today = self._now_ist().date()
+            for line in self._trades_log_path.read_text(encoding="utf-8").splitlines():
+                line = line.strip()
+                if not line:
+                    continue
+                rec = json.loads(line)
+                exit_ts_raw = str(rec.get("exit_time_ist") or rec.get("entry_time_ist") or "")
+                if not exit_ts_raw:
+                    continue
+                try:
+                    t_dt = datetime.fromisoformat(exit_ts_raw)
+                    t_day = (t_dt.astimezone(IST_TZ) if t_dt.tzinfo else t_dt.replace(tzinfo=IST_TZ)).date()
+                except Exception:
+                    continue
+                if t_day != today:
+                    continue
+                sym = str(rec.get("symbol") or "").upper()
+                if not sym:
+                    continue
+                trade = LivePaperTrade(
+                    symbol=sym,
+                    side=str(rec.get("side") or "BUY"),
+                    entry_time_ist=str(rec.get("entry_time_ist") or ""),
+                    exit_time_ist=str(rec.get("exit_time_ist") or ""),
+                    entry_price=float(rec.get("entry_price") or 0.0),
+                    exit_price=float(rec.get("exit_price") or 0.0),
+                    quantity=int(rec.get("quantity") or 0),
+                    gross_pnl_inr=float(rec.get("gross_pnl_inr") or 0.0),
+                    friction_inr=float(rec.get("friction_inr") or 0.0),
+                    net_pnl_inr=float(rec.get("net_pnl_inr") or 0.0),
+                    exit_reason=str(rec.get("exit_reason") or "HYDRATED"),
+                    strategy_profile=str(rec.get("strategy_profile") or self.config.strategy_profile),
+                    ml_win_prob=rec.get("ml_win_prob"),
+                    execution_simulation_note=rec.get("execution_simulation_note"),
+                    market_observation_time_ist=rec.get("market_observation_time_ist"),
+                    watchdog_trigger_time_ist=rec.get("watchdog_trigger_time_ist"),
+                    observation_age_seconds=rec.get("observation_age_seconds"),
+                )
+                self._trades.append(trade)
+                self._entries_today[(sym, t_day)] += 1
+                if self.exploration_agent is not None and trade.net_pnl_inr < 0.0:
+                    self.exploration_agent.record_closed_trade_outcome(
+                        symbol=sym,
+                        day=t_day,
+                        net_pnl_inr=trade.net_pnl_inr,
+                    )
+        except Exception:
+            pass
+
+    def _append_trade_to_ledger(self, trade: LivePaperTrade) -> None:
+        """Persist closed trade immediately to append-only live_paper_trades.jsonl."""
+        try:
+            self._trades_log_path.parent.mkdir(parents=True, exist_ok=True)
+            with self._trades_log_path.open("a", encoding="utf-8") as fh:
+                fh.write(json.dumps(trade.to_dict()) + "\n")
+        except Exception:
+            pass
+
     def _sync_closed_trades_from_portfolio(
         self,
         exit_reason: str,
@@ -912,32 +1007,53 @@ class LivePaperTradingRunner:
         observation_age_seconds: float | None = None,
     ) -> None:
         """Mirror newly closed trades from self.portfolio.closed_trades into self._trades."""
-        while len(self._trades) < len(self.portfolio.closed_trades):
-            ct = self.portfolio.closed_trades[len(self._trades)]
+        while self._synced_portfolio_closed_count < len(self.portfolio.closed_trades):
+            ct = self.portfolio.closed_trades[self._synced_portfolio_closed_count]
+            self._synced_portfolio_closed_count += 1
             sym = str(ct.get("symbol", "")).upper()
             meta = self._pos_meta.pop(sym, {})
-            self._trades.append(
-                LivePaperTrade(
-                    symbol=sym,
-                    side="SELL" if str(ct.get("side", "LONG")).upper() == "SHORT" else "BUY",
-                    entry_time_ist=str(ct.get("entry_time", meta.get("entry_time_ist", ""))),
-                    exit_time_ist=str(ct.get("exit_time", "")),
-                    entry_price=float(ct.get("entry_price", 0.0)),
-                    exit_price=float(ct.get("exit_price", 0.0)),
-                    quantity=int(ct.get("quantity", 0)),
-                    gross_pnl_inr=float(ct.get("gross_pnl_inr", 0.0)),
-                    friction_inr=float(ct.get("total_friction_inr", 0.0)),
-                    net_pnl_inr=float(ct.get("net_pnl_inr", 0.0)),
-                    exit_reason=exit_reason,
-                    strategy_profile=self.config.strategy_profile,
-                    ml_win_prob=meta.get("ml_win_prob"),
-                    execution_simulation_note=execution_simulation_note,
-                    market_observation_time_ist=market_observation_time_ist,
-                    watchdog_trigger_time_ist=watchdog_trigger_time_ist,
-                    observation_age_seconds=observation_age_seconds,
-                )
+            trade = LivePaperTrade(
+                symbol=sym,
+                side="SELL" if str(ct.get("side", "LONG")).upper() == "SHORT" else "BUY",
+                entry_time_ist=str(ct.get("entry_time", meta.get("entry_time_ist", ""))),
+                exit_time_ist=str(ct.get("exit_time", "")),
+                entry_price=float(ct.get("entry_price", 0.0)),
+                exit_price=float(ct.get("exit_price", 0.0)),
+                quantity=int(ct.get("quantity", 0)),
+                gross_pnl_inr=float(ct.get("gross_pnl_inr", 0.0)),
+                friction_inr=float(ct.get("total_friction_inr", 0.0)),
+                net_pnl_inr=float(ct.get("net_pnl_inr", 0.0)),
+                exit_reason=exit_reason,
+                strategy_profile=self.config.strategy_profile,
+                ml_win_prob=meta.get("ml_win_prob"),
+                execution_simulation_note=execution_simulation_note,
+                market_observation_time_ist=market_observation_time_ist,
+                watchdog_trigger_time_ist=watchdog_trigger_time_ist,
+                observation_age_seconds=observation_age_seconds,
             )
-            self._cooldown_left[sym] = self.config.cooldown_bars
+            self._trades.append(trade)
+            self._append_trade_to_ledger(trade)
+            self._cooldown_left[sym] = (
+                self.config.post_loss_cooldown_bars
+                if trade.net_pnl_inr < 0.0
+                else self.config.cooldown_bars
+            )
+            if self.exploration_agent is not None:
+                try:
+                    _exit_ts_raw = trade.exit_time_ist or trade.entry_time_ist
+                    _exit_day = (
+                        datetime.fromisoformat(_exit_ts_raw).date()
+                        if _exit_ts_raw
+                        else self._now_ist().date()
+                    )
+                except Exception:
+                    _exit_day = self._now_ist().date()
+                if str(meta.get("entry_source", "")).startswith("EXPLORATION:"):
+                    self.exploration_agent.record_closed_trade_outcome(
+                        symbol=sym,
+                        day=_exit_day,
+                        net_pnl_inr=trade.net_pnl_inr,
+                    )
 
     def _execute_governed_exit(
         self,
@@ -1428,10 +1544,16 @@ class LivePaperTradingRunner:
                 else:
                     meta["peak_price"] = max(meta["peak_price"], bar.high)
                     risk_u = max(pos.entry_price - meta["initial_sl"], 1e-6)
+                    favorable_r = (meta["peak_price"] - pos.entry_price) / risk_u
                     cand = meta["active_sl"]
-                    if (meta["peak_price"] - pos.entry_price) >= self.config.breakeven_r_trigger * risk_u:
+                    if favorable_r >= self.config.breakeven_r_trigger:
                         cand = max(cand, pos.entry_price * (1.0 + self.config.breakeven_fee_buffer_pct))
-                    cand = max(cand, meta["peak_price"] - self.config.chandelier_atr_mult * atr)
+                    if favorable_r >= self.config.chandelier_arm_r_trigger:
+                        trail_dist = max(
+                            self.config.chandelier_atr_mult * atr,
+                            pos.entry_price * self.config.chandelier_min_stop_pct,
+                        )
+                        cand = max(cand, meta["peak_price"] - trail_dist)
                     cand_tick = round_to_nse_tick(cand)
                     if cand_tick < bar.close and cand_tick > meta["active_sl"]:
                         meta["active_sl"] = cand_tick
@@ -1447,10 +1569,16 @@ class LivePaperTradingRunner:
                 else:
                     meta["trough_price"] = min(meta["trough_price"], bar.low)
                     risk_u = max(meta["initial_sl"] - pos.entry_price, 1e-6)
+                    favorable_r = (pos.entry_price - meta["trough_price"]) / risk_u
                     cand = meta["active_sl"]
-                    if (pos.entry_price - meta["trough_price"]) >= self.config.breakeven_r_trigger * risk_u:
+                    if favorable_r >= self.config.breakeven_r_trigger:
                         cand = min(cand, pos.entry_price * (1.0 - self.config.breakeven_fee_buffer_pct))
-                    cand = min(cand, meta["trough_price"] + self.config.chandelier_atr_mult * atr)
+                    if favorable_r >= self.config.chandelier_arm_r_trigger:
+                        trail_dist = max(
+                            self.config.chandelier_atr_mult * atr,
+                            pos.entry_price * self.config.chandelier_min_stop_pct,
+                        )
+                        cand = min(cand, meta["trough_price"] + trail_dist)
                     cand_tick = round_to_nse_tick(cand)
                     if cand_tick > bar.close and cand_tick < meta["active_sl"]:
                         meta["active_sl"] = cand_tick
@@ -1678,12 +1806,15 @@ class LivePaperTradingRunner:
                                             "trough_price": entry_px,
                                             "entry_time_ist": ts_close.isoformat(),
                                             "ml_win_prob": ml_prob,
+                                            "entry_source": f"BASELINE:{self.config.strategy_profile}",
                                         }
                                         self._entries_today[(sym, day)] += 1
+                                        self._last_entry_ts_ist = ts_close
                                         self._update_exposure_and_drawdown_metrics()
                                     else:
                                         self._gate_rejections_count += 1
 
+        _bar_ml_prob: float | None = None
         if self.shadow_ai is not None:
             try:
                 _base_act = "NONE"
@@ -1707,6 +1838,7 @@ class LivePaperTradingRunner:
                         "near_pdhl": 1.0 if overlays.near_key_level else 0.0,
                     }
                     _s_prob = float(self.ml_scorer(_s_feat))
+                    _bar_ml_prob = _s_prob
                     self.shadow_ai.record_ml_score(
                         symbol=sym,
                         ts_close=ts_close,
@@ -1726,6 +1858,190 @@ class LivePaperTradingRunner:
                 )
             except Exception:
                 pass
+
+        # 2b. Optional Paper-Only Exploration & Opportunity Monitor Agent
+        _max_conc = int(getattr(self.risk_engine, "max_concurrent_positions", 3))
+        if (
+            self.exploration_agent is not None
+            and not self._eod_enforced
+            and ENTRY_START_IST <= ts_close.time() < ENTRY_END_IST
+            and sym not in self.portfolio.positions
+            and len(self.portfolio.positions) < _max_conc
+            and self._cooldown_left[sym] <= 0
+            and self._entries_today[(sym, day)] < self.config.max_entries_per_day
+        ):
+            assert_paper_only_live_runner()
+            _c_sig, _co_sig = (
+                self.shadow_ai.get_latest_symbol_signals(sym)
+                if self.shadow_ai is not None
+                else (None, None)
+            )
+            if self._last_entry_ts_ist is not None:
+                _inact_min = max(0.0, (ts_close - self._last_entry_ts_ist).total_seconds() / 60.0)
+            else:
+                _open_dt = ts_close.replace(hour=9, minute=15, second=0, microsecond=0)
+                _inact_min = max(0.0, (ts_close - _open_dt).total_seconds() / 60.0)
+            _allow_short_exp = (not self.long_only_standing_mode) and (
+                self.config.short_entry_end_ist is None or ts_close.time() < self.config.short_entry_end_ist
+            )
+            _atr_pct = (atr / bar.close) if bar.close > 0 else None
+            _proposal = self.exploration_agent.evaluate(
+                symbol=sym,
+                ts_close=ts_close,
+                bars_count=len(df),
+                eff_dir=eff_dir,
+                mtf_5m_trend=mtf_5m_trend,
+                overlays=overlays,
+                candle_signal=_c_sig,
+                council_signal=_co_sig,
+                ml_win_prob=_bar_ml_prob,
+                atr_pct=_atr_pct,
+                inactivity_minutes=_inact_min,
+                allow_long=True,
+                allow_short=_allow_short_exp,
+            )
+            if _proposal.is_actionable:
+                _exp_side = _proposal.side
+                _exp_key = f"{sym}|{ts_open.isoformat()}|{_exp_side}|EXP"
+                if _exp_key not in self._executed_signal_keys:
+                    _exp_entry_px = round_to_nse_tick(bar.close)
+                    _exp_sl_floor_pct = float(self.exploration_agent.config.stop_loss_min_pct)
+                    _exp_stop_dist = max(1.5 * atr, _exp_entry_px * _exp_sl_floor_pct)
+                    _exp_target_dist = _proposal.rr_target * _exp_stop_dist
+                    if _exp_side == "BUY":
+                        _exp_sl = round_to_nse_tick(_exp_entry_px - _exp_stop_dist)
+                        _exp_tp = round_to_nse_tick(_exp_entry_px + _exp_target_dist)
+                        _exp_act = ActionType.ENTRY_LONG
+                    else:
+                        _exp_sl = round_to_nse_tick(_exp_entry_px + _exp_stop_dist)
+                        _exp_tp = round_to_nse_tick(_exp_entry_px - _exp_target_dist)
+                        _exp_act = ActionType.ENTRY_SHORT
+
+                    _exp_advisory = _build_advisory_timing_assessment(
+                        symbol=sym,
+                        ts_close=ts_close,
+                        want_side=_exp_side,
+                        entry_price=_exp_entry_px,
+                        stop_loss=_exp_sl,
+                        target=_exp_tp,
+                        central_dir="BULLISH" if _exp_side == "BUY" else "BEARISH",
+                    )
+                    _exp_pre = self.execution_gate.evaluate_gate(
+                        symbol=sym,
+                        action_type=_exp_act,
+                        current_time=ts_close,
+                        portfolio=self.portfolio,
+                        candle_assessment=_exp_advisory,
+                        requested_quantity=self.config.requested_quantity,
+                        entry_price=_exp_entry_px,
+                        stop_loss_price=_exp_sl,
+                        target_price=_exp_tp,
+                        dry_run=True,
+                    )
+                    if not _exp_pre.approved or _exp_pre.risk_evaluation is None:
+                        self._gate_rejections_count += 1
+                        _pre_reasons: list[str] = []
+                        if getattr(_exp_pre, "rejection_reason", None):
+                            _pre_reasons.append(str(_exp_pre.rejection_reason))
+                        for _r in getattr(_exp_pre, "reasons", ()) or ():
+                            _pre_reasons.append(str(_r))
+                        if _exp_pre.risk_evaluation is not None:
+                            for _r in getattr(_exp_pre.risk_evaluation, "reasons", ()) or ():
+                                _pre_reasons.append(str(_r))
+                        _unique_reasons = list(dict.fromkeys(r for r in _pre_reasons if r))
+                        _rej_detail = (
+                            "PRE_GATE_REJECTED:" + ",".join(_unique_reasons)
+                            if _unique_reasons
+                            else "PRE_GATE_REJECTED"
+                        )
+                        self.exploration_agent.record_outcome(
+                            proposal=_proposal,
+                            executed=False,
+                            ts_close=ts_close,
+                            ml_win_prob=_bar_ml_prob,
+                            rejection_reason=_rej_detail,
+                        )
+                    else:
+                        _exp_qty = max(1, int(_exp_pre.risk_evaluation.approved_quantity * _proposal.size_scale))
+                        if _exp_side == "BUY":
+                            _exp_rt_cost = (
+                                calculate_intraday_costs(price=_exp_entry_px, quantity=_exp_qty, side="BUY").total_friction_inr
+                                + calculate_intraday_costs(price=_exp_tp, quantity=_exp_qty, side="SELL").total_friction_inr
+                            )
+                        else:
+                            _exp_rt_cost = (
+                                calculate_intraday_costs(price=_exp_entry_px, quantity=_exp_qty, side="SELL").total_friction_inr
+                                + calculate_intraday_costs(price=_exp_tp, quantity=_exp_qty, side="BUY").total_friction_inr
+                            )
+                        if _exp_rt_cost <= 0.0 or ((_exp_target_dist * _exp_qty) / _exp_rt_cost) < _proposal.min_reward_to_friction:
+                            self.exploration_agent.record_outcome(
+                                proposal=_proposal,
+                                executed=False,
+                                ts_close=ts_close,
+                                quantity=_exp_qty,
+                                entry_price=_exp_entry_px,
+                                ml_win_prob=_bar_ml_prob,
+                                rejection_reason="REWARD_TO_FRICTION_BELOW_MIN",
+                            )
+                        else:
+                            _exp_res_id = f"EXP-{sym}-{uuid.uuid4().hex[:8]}"
+                            _exp_entry_fric = calculate_intraday_costs(
+                                price=_exp_entry_px,
+                                quantity=_exp_qty,
+                                side=_exp_side,  # type: ignore[arg-type]
+                                cost_config=self.portfolio.cost_config,
+                            ).total_friction_inr
+                            self.execution_gate.reserve_cash_for_pending_order(
+                                _exp_res_id, sym, (_exp_entry_px * _exp_qty) + _exp_entry_fric
+                            )
+                            _exp_outcome, _exp_executed = self.execution_gate.execute_with_gate_protection(
+                                symbol=sym,
+                                action_type=_exp_act,
+                                current_time=ts_close,
+                                portfolio=self.portfolio,
+                                requested_quantity=_exp_qty,
+                                price=_exp_entry_px,
+                                candle_assessment=_exp_advisory,
+                                stop_loss_price=_exp_sl,
+                                target_price=_exp_tp,
+                                reservation_order_id=_exp_res_id,
+                            )
+                            if _exp_executed:
+                                self._executed_signal_keys.add(_exp_key)
+                                self._pos_meta[sym] = {
+                                    "initial_sl": _exp_sl,
+                                    "active_sl": _exp_sl,
+                                    "take_profit": _exp_tp,
+                                    "peak_price": _exp_entry_px,
+                                    "trough_price": _exp_entry_px,
+                                    "entry_time_ist": ts_close.isoformat(),
+                                    "ml_win_prob": _bar_ml_prob,
+                                    "entry_source": f"EXPLORATION:{_proposal.strategy_tag}",
+                                }
+                                self._entries_today[(sym, day)] += 1
+                                self._last_entry_ts_ist = ts_close
+                                self._update_exposure_and_drawdown_metrics()
+                                self.exploration_agent.record_outcome(
+                                    proposal=_proposal,
+                                    executed=True,
+                                    ts_close=ts_close,
+                                    quantity=_exp_qty,
+                                    entry_price=_exp_entry_px,
+                                    ml_win_prob=_bar_ml_prob,
+                                )
+                            else:
+                                self._gate_rejections_count += 1
+                                self.exploration_agent.record_outcome(
+                                    proposal=_proposal,
+                                    executed=False,
+                                    ts_close=ts_close,
+                                    quantity=_exp_qty,
+                                    entry_price=_exp_entry_px,
+                                    ml_win_prob=_bar_ml_prob,
+                                    rejection_reason=str(getattr(_exp_outcome, "rejection_reason", "GATE_REJECTED")),
+                                )
+            else:
+                self.exploration_agent._persist_summary()
 
         if self.ops_supervisor is not None:
             try:

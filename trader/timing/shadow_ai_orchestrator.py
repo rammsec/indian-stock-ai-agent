@@ -90,6 +90,7 @@ class ShadowAIOrchestrator:
 
         self._agent_stats: dict[str, dict[str, Any]] = {}
         self._latest_council_by_symbol: dict[str, dict[str, Any]] = {}
+        self._latest_candle_by_symbol: dict[str, dict[str, Any]] = {}
         self._disagreement_count: int = 0
         self._research_windows_done: set[str] = set()
         self._latest_research: dict[str, Any] | None = None
@@ -310,6 +311,13 @@ class ShadowAIOrchestrator:
         c_rec = str(getattr(getattr(c_res, "decision", None), "value", "REJECT")) if c_res is not None else "ERROR"
         c_conf = float(getattr(c_res, "confidence", 0.0)) if c_res is not None else None
         c_bias = str(getattr(getattr(c_res, "candle_bias", None), "value", "NEUTRAL")) if c_res is not None else "UNKNOWN"
+        with self._lock:
+            self._latest_candle_by_symbol[symbol.upper()] = {
+                "decision": c_rec,
+                "candle_bias": c_bias,
+                "confidence": c_conf,
+                "ts_ist": ts_close.isoformat(),
+            }
         self._record_event(
             timestamp_ist=ts_close,
             instrument=symbol,
@@ -693,6 +701,15 @@ class ShadowAIOrchestrator:
                 "shadow_only": True,
                 "agents": agents_out,
                 "latest_council_by_symbol": dict(self._latest_council_by_symbol),
+                "latest_candle_by_symbol": dict(self._latest_candle_by_symbol),
                 "disagreement_count": self._disagreement_count,
                 "latest_research": self._latest_research,
             }
+
+    def get_latest_symbol_signals(self, symbol: str) -> tuple[dict[str, Any] | None, dict[str, Any] | None]:
+        """Return (latest_candle_signal, latest_council_signal) for a symbol (read-only snapshot)."""
+        sym = symbol.upper()
+        with self._lock:
+            candle = self._latest_candle_by_symbol.get(sym)
+            council = self._latest_council_by_symbol.get(sym)
+            return (dict(candle) if candle else None, dict(council) if council else None)
