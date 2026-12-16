@@ -1,0 +1,69 @@
+name: BharatAlpha Engineering & QA Commander (BEQC)
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  TRADING_MODE: PAPER
+  LIVE_ORDERS_ENABLED: "false"
+  LIVE_TRADING_ENABLED: "false"
+  READ_ONLY_MODE: "true"
+
+jobs:
+  beqc-quality-gate:
+    name: BEQC Safety, KB Integrity & QA Gate
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Set up Python 3.11
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Install pytest
+        run: |
+          python -m pip install --upgrade pip
+          pip install pytest
+
+      - name: Run BEQC Static Safety & Trading Invariants Gate
+        run: |
+          if [ "${{ github.event_name }}" = "pull_request" ]; then
+            python -m trader.engineering_qa.cli safety --allow-main --base-ref origin/main
+          else
+            python -m trader.engineering_qa.cli safety --allow-main
+          fi
+
+      - name: Run BEQC Knowledge-Base Integrity & Regression Coverage Gate
+        run: |
+          python -m trader.engineering_qa.cli kb-gaps
+          python -m trader.engineering_qa.cli kb-patterns
+
+      - name: Run Repo-Wide AST Order-Routing Security Scanner
+        run: |
+          python scripts/audit_order_routing_security.py
+
+      - name: Run BEQC Test Suite
+        run: |
+          pytest tests/engineering_qa/ -v --tb=short
+
+      - name: Verify Sealed Holdout & Immutable Historical Lab Files
+        run: |
+          git diff --exit-code data/lab/sealed_holdout_registry.json
+          git diff --exit-code data/lab/ docs/lab/data/
+          if [ "${{ github.event_name }}" = "pull_request" ]; then
+            git diff --exit-code origin/main...HEAD -- \
+              data/lab/sealed_holdout_registry.json \
+              data/lab/research_cycle_report.json \
+              'data/lab/cycle_00*.json'
+          fi

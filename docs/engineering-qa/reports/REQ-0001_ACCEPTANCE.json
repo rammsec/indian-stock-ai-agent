@@ -1,0 +1,1414 @@
+{
+  "generated_at": "2026-12-16T14:01:48+00:00",
+  "req_id": "REQ-0001",
+  "1_original_requirement": "Build a permanent autonomous engineering and quality assurance organisation within BharatAlpha called BharatAlpha Engineering & QA Commander (BEQC): broad autonomous engineering authority with strict safety boundaries (TRADING_MODE=PAPER, LIVE_ORDERS_ENABLED=false, LIVE_TRADING_ENABLED=False, READ_ONLY_MODE=True, no broker permission changes, no push/merge to main), requirement understanding and traceability, autonomous error detection and 10-step repair without blind retries, independent 7-specialist QA organisation, 7 verification cycles, actual behaviour verification (including 10-point inter-agent handoff verification), persistent engineering memory/knowledge base, Strategy Commander coordination, safe feature-branch development workflow, and computed 14-section Final Acceptance Report.",
+  "2_implementation_summary": "Built the permanent BharatAlpha Engineering & QA Commander (BEQC) organisation: pure-stdlib trader/engineering_qa/ package (models, safety, scope, knowledge_base, requirements, verification, runner, incidents, coordination, specialists, acceptance, cli), permanent Commander + 7 Specialist agent specs under .agents/agents/, discoverable skill .agents/skills/beqc/SKILL.md, project-wide AGENTS.md rule, seeded persistent engineering knowledge base (46 bugs, 3 notes, 0 coverage gaps), dedicated CI workflow (.github/workflows/beqc-engineering-qa.yml), and 28-test suite.",
+  "3_files_changed": [
+    ".agents/agents/beqc-code-review-agent.md",
+    ".agents/agents/beqc-development-agent.md",
+    ".agents/agents/beqc-integration-agent.md",
+    ".agents/agents/beqc-regression-agent.md",
+    ".agents/agents/beqc-reliability-agent.md",
+    ".agents/agents/beqc-security-agent.md",
+    ".agents/agents/beqc-test-engineering-agent.md",
+    ".agents/agents/bharatalpha-engineering-qa-commander.md",
+    ".agents/skills/beqc/SKILL.md",
+    ".github/workflows/beqc-engineering-qa.yml",
+    ".gitignore",
+    "AGENTS.md",
+    "docs/engineering-qa/README.md",
+    "docs/engineering-qa/knowledge_base/bugs.jsonl",
+    "docs/engineering-qa/knowledge_base/notes.jsonl",
+    "docs/engineering-qa/reports/REQ-0001_ACCEPTANCE.json",
+    "docs/engineering-qa/reports/REQ-0001_ACCEPTANCE.md",
+    "docs/engineering-qa/requirements/REQ-0001.json",
+    "docs/engineering-qa/verification/REQ-0001.json",
+    "scripts/audit_order_routing_security.py",
+    "tests/engineering_qa/__init__.py",
+    "tests/engineering_qa/test_coordination_specialists_cli.py",
+    "tests/engineering_qa/test_cycle5_hardening_regressions.py",
+    "tests/engineering_qa/test_kb_and_incidents.py",
+    "tests/engineering_qa/test_requirements_and_verification.py",
+    "tests/engineering_qa/test_safety_and_scope.py",
+    "trader/engineering_qa/__init__.py",
+    "trader/engineering_qa/acceptance.py",
+    "trader/engineering_qa/cli.py",
+    "trader/engineering_qa/coordination.py",
+    "trader/engineering_qa/incidents.py",
+    "trader/engineering_qa/knowledge_base.py",
+    "trader/engineering_qa/models.py",
+    "trader/engineering_qa/requirements.py",
+    "trader/engineering_qa/runner.py",
+    "trader/engineering_qa/safety.py",
+    "trader/engineering_qa/scope.py",
+    "trader/engineering_qa/specialists.py",
+    "trader/engineering_qa/verification.py"
+  ],
+  "4_root_causes": [
+    "BEQC-001: Direct subprocess.run() calls in 3 BEQC modules were unclassified by scripts/audit_order_routing_security.py, breaking Audit Sentinel & Autonomous Auditor checks.",
+    "BEQC-002: Legacy slash-separated defect IDs (JS-004/005, PY-08/09/10) failed path-safe BugRecord validation mid-import.",
+    "BEQC-003: KnowledgeBase.coverage_gaps() matched wildcard regression test patterns (test_d6_12_*) literally.",
+    "BEQC-004: Independent Cycle 5 review identified 18 hardening edge cases (H1-H8, M1-M7, L1-L3) plus Round 2 NEW-H1 (YAML/JSON config diff regex backtracking) and NEW-L1 (overly broad verifier file exemption)."
+  ],
+  "5_fixes_applied": [
+    "BEQC-001: Centralised all subprocess/git execution in trader/engineering_qa/runner.py (allowlisted commands, scrubbed env, forced PAPER flags) and registered runner.py & safety.py in scripts/audit_order_routing_security.py.",
+    "BEQC-002: Sanitized legacy grouped IDs in parse_defect_register(), filtered non-test .py coverage references, and pre-validated entire import batches before writing.",
+    "BEQC-003: Matched wildcard and exact test_* names against defined `def test_*` functions under tests/.",
+    "BEQC-004: Hardened READ_ONLY_MODE empty-string fail-closed, runner protected-branch & secret-env guards, negation window & live verbs in safety-conflict detection, multiline except: pass & YAML/JSON config diff scanning, 8 broker calls + URL markers + attribute/os.environ AST scanning, scope prefix boundaries & cycle_00* immutability, working-tree diff inclusion in specialists, req_id path traversal validation, and CI origin/main...HEAD immutability check."
+  ],
+  "6_tests_executed": [
+    {
+      "cycle": 1,
+      "role": "test_engineering",
+      "kind": "COMMAND",
+      "description": "Cycle 1 pytest (tests/engineering_qa/test_safety_and_scope.py, tests/engineering_qa/test_requirements_and_verification.py)",
+      "recorded_by": "test_engineering",
+      "command": "/home/antigravity/rammsec/indian-stock-ai-agent/.venv/bin/python -m pytest -q -p no:cacheprovider tests/engineering_qa/test_safety_and_scope.py tests/engineering_qa/test_requirements_and_verification.py",
+      "exit_code": 0,
+      "status": "PASS",
+      "output_sha256": "0635022c752fbcaa69170f9ba85e55d1a9d2dfffe34468944dc8a2f3de5baa1f",
+      "output_excerpt": ".............                                                            [100%]\n13 passed in 6.61s",
+      "log_path": "artifacts/engineering_qa/logs/2026-12-16T140013Z0000_11f39133_Cycle_1_pytest_tests_engineering_qa_test_safety.log",
+      "duration_seconds": 7.14,
+      "metrics": {
+        "pytest": {
+          "passed": 13,
+          "failed": 0,
+          "errors": 0,
+          "skipped": 0,
+          "xfailed": 0,
+          "xpassed": 0,
+          "deselected": 0,
+          "parsed": true
+        },
+        "failing_tests": []
+      },
+      "recorded_at": "2026-12-16T14:00:20+00:00"
+    },
+    {
+      "cycle": 2,
+      "role": "integration",
+      "kind": "COMMAND",
+      "description": "Cross-module import contract probe",
+      "recorded_by": "integration",
+      "command": "/home/antigravity/rammsec/indian-stock-ai-agent/.venv/bin/python -c 'import importlib, json, sys; mods = ['\"'\"'trader.engineering_qa'\"'\"', '\"'\"'trader.authority.gate'\"'\"', '\"'\"'trader.risk.engine'\"'\"', '\"'\"'trader.audit_sentinel.runner'\"'\"', '\"'\"'trader.autonomous_auditor.config'\"'\"']; loaded = [importlib.import_module(m).__name__ for m in mods]; print(json.dumps({'\"'\"'loaded'\"'\"': loaded}))'",
+      "exit_code": 0,
+      "status": "PASS",
+      "output_sha256": "9e2248459bc84c6d310a766674c13f1d1d33735b690608fdaf111e3a2ac84743",
+      "output_excerpt": "{\"loaded\": [\"trader.engineering_qa\", \"trader.authority.gate\", \"trader.risk.engine\", \"trader.audit_sentinel.runner\", \"trader.autonomous_auditor.config\"]}",
+      "log_path": "artifacts/engineering_qa/logs/2026-12-16T140020Z0000_d0cd1768_Cross_module_import_contract_probe.log",
+      "duration_seconds": 1.71,
+      "metrics": {},
+      "recorded_at": "2026-12-16T14:00:22+00:00"
+    },
+    {
+      "cycle": 2,
+      "role": "integration",
+      "kind": "COMMAND",
+      "description": "Integration pytest suite",
+      "recorded_by": "integration",
+      "command": "/home/antigravity/rammsec/indian-stock-ai-agent/.venv/bin/python -m pytest -q -p no:cacheprovider tests/engineering_qa/test_coordination_specialists_cli.py",
+      "exit_code": 0,
+      "status": "PASS",
+      "output_sha256": "bb43a673aed4e07f54de59c378d9b213979fd834768fd7b1842f7839b16af22e",
+      "output_excerpt": "....                                                                     [100%]\n4 passed in 6.68s",
+      "log_path": "artifacts/engineering_qa/logs/2026-12-16T140022Z0000_176b2646_Integration_pytest_suite.log",
+      "duration_seconds": 7.2,
+      "metrics": {
+        "pytest": {
+          "passed": 4,
+          "failed": 0,
+          "errors": 0,
+          "skipped": 0,
+          "xfailed": 0,
+          "xpassed": 0,
+          "deselected": 0,
+          "parsed": true
+        },
+        "failing_tests": []
+      },
+      "recorded_at": "2026-12-16T14:00:29+00:00"
+    },
+    {
+      "cycle": 3,
+      "role": "test_engineering",
+      "kind": "COMMAND",
+      "description": "Cycle 3 pytest (tests/engineering_qa/test_kb_and_incidents.py, tests/engineering_qa/test_cycle5_hardening_regressions.py)",
+      "recorded_by": "test_engineering",
+      "command": "/home/antigravity/rammsec/indian-stock-ai-agent/.venv/bin/python -m pytest -q -p no:cacheprovider tests/engineering_qa/test_kb_and_incidents.py tests/engineering_qa/test_cycle5_hardening_regressions.py",
+      "exit_code": 0,
+      "status": "PASS",
+      "output_sha256": "bde49ad59537302b2c5f09fa3219b1b80456d05bb81302f5a4dd54f7b4cb5a14",
+      "output_excerpt": "...........                                                              [100%]\n11 passed in 3.31s",
+      "log_path": "artifacts/engineering_qa/logs/2026-12-16T140029Z0000_fd49f461_Cycle_3_pytest_tests_engineering_qa_test_kb_and.log",
+      "duration_seconds": 3.86,
+      "metrics": {
+        "pytest": {
+          "passed": 11,
+          "failed": 0,
+          "errors": 0,
+          "skipped": 0,
+          "xfailed": 0,
+          "xpassed": 0,
+          "deselected": 0,
+          "parsed": true
+        },
+        "failing_tests": []
+      },
+      "recorded_at": "2026-12-16T14:00:33+00:00"
+    },
+    {
+      "cycle": 4,
+      "role": "regression",
+      "kind": "COMMAND",
+      "description": "Regression pytest suite",
+      "recorded_by": "regression",
+      "command": "/home/antigravity/rammsec/indian-stock-ai-agent/.venv/bin/python -m pytest -q -p no:cacheprovider tests/engineering_qa/ tests/intraday/test_authority_and_execution_gate.py tests/intraday/test_risk_engine.py tests/intraday/test_remed01_authority_risk_capital.py tests/intraday/test_remed02_deferred_hardening.py tests/intraday/test_autonomous_qa_remediation.py tests/intraday/test_forward_soak_autonomous_long_only.py tests/intraday/test_audit_security_and_hardening.py",
+      "exit_code": 0,
+      "status": "PASS",
+      "output_sha256": "88428b4ff72d831903192203948d179625bb8aed53084b40d7cda49bd7ffee68",
+      "output_excerpt": "........................................................................ [ 40%]\n........................................................................ [ 80%]\n..................................                                       [100%]\n178 passed in 53.83s",
+      "log_path": "artifacts/engineering_qa/logs/2026-12-16T140033Z0000_356b9a46_Regression_pytest_suite.log",
+      "duration_seconds": 55.88,
+      "metrics": {
+        "pytest": {
+          "passed": 178,
+          "failed": 0,
+          "errors": 0,
+          "skipped": 0,
+          "xfailed": 0,
+          "xpassed": 0,
+          "deselected": 0,
+          "parsed": true
+        },
+        "failing_tests": []
+      },
+      "recorded_at": "2026-12-16T14:01:29+00:00"
+    },
+    {
+      "cycle": 5,
+      "role": "code_review",
+      "kind": "COMMAND",
+      "description": "Repo-wide AST order-routing security scanner",
+      "recorded_by": "security",
+      "command": "/home/antigravity/rammsec/indian-stock-ai-agent/.venv/bin/python /home/antigravity/rammsec/indian-stock-ai-agent/scripts/audit_order_routing_security.py",
+      "exit_code": 0,
+      "status": "PASS",
+      "output_sha256": "e57efed5ac0583a662f7f50eb093761ef50aba35acfd3dbc5dfcd7b68b3a6079",
+      "output_excerpt": "      \"detail\": \"requests.post()\"\n    },\n    {\n      \"file\": \"backend/main.py\",\n      \"line\": 194,\n      \"category\": \"FASTAPI_ROUTE_DECORATOR\",\n      \"classification\": \"LEGITIMATE_NON_TRADING\",\n      \"detail\": \"FastAPI route decorator .post()\"\n    },\n    {\n      \"file\": \"backend/phase6/providers.py\",\n      \"line\": 31,\n      \"category\": \"HTTP_WRITE_OR_GENERIC_REQUEST\",\n      \"classification\": \"LEGITIMATE_NON_TRADING\",\n      \"detail\": \"requests.post()\"\n    },\n    {\n      \"file\": \"scripts/publish_soak_status.py\",\n      \"line\": 433,\n      \"category\": \"SUBPROCESS_CALL\",\n      \"classification\": \"LEGITIMATE_NON_TRADING\",\n      \"detail\": \"subprocess.run()\"\n    }\n  ]\n}",
+      "log_path": "artifacts/engineering_qa/logs/2026-12-16T140132Z0000_20ab251e_Repo_wide_AST_order_routing_security_scanner.log",
+      "duration_seconds": 3.08,
+      "metrics": {},
+      "recorded_at": "2026-12-16T14:01:35+00:00"
+    }
+  ],
+  "7_test_results": [
+    {
+      "command": "/home/antigravity/rammsec/indian-stock-ai-agent/.venv/bin/python -m pytest -q -p no:cacheprovider tests/engineering_qa/test_safety_and_scope.py tests/engineering_qa/test_requirements_and_verification.py",
+      "exit_code": 0,
+      "status": "PASS",
+      "metrics": {
+        "pytest": {
+          "passed": 13,
+          "failed": 0,
+          "errors": 0,
+          "skipped": 0,
+          "xfailed": 0,
+          "xpassed": 0,
+          "deselected": 0,
+          "parsed": true
+        },
+        "failing_tests": []
+      }
+    },
+    {
+      "command": "/home/antigravity/rammsec/indian-stock-ai-agent/.venv/bin/python -c 'import importlib, json, sys; mods = ['\"'\"'trader.engineering_qa'\"'\"', '\"'\"'trader.authority.gate'\"'\"', '\"'\"'trader.risk.engine'\"'\"', '\"'\"'trader.audit_sentinel.runner'\"'\"', '\"'\"'trader.autonomous_auditor.config'\"'\"']; loaded = [importlib.import_module(m).__name__ for m in mods]; print(json.dumps({'\"'\"'loaded'\"'\"': loaded}))'",
+      "exit_code": 0,
+      "status": "PASS",
+      "metrics": {}
+    },
+    {
+      "command": "/home/antigravity/rammsec/indian-stock-ai-agent/.venv/bin/python -m pytest -q -p no:cacheprovider tests/engineering_qa/test_coordination_specialists_cli.py",
+      "exit_code": 0,
+      "status": "PASS",
+      "metrics": {
+        "pytest": {
+          "passed": 4,
+          "failed": 0,
+          "errors": 0,
+          "skipped": 0,
+          "xfailed": 0,
+          "xpassed": 0,
+          "deselected": 0,
+          "parsed": true
+        },
+        "failing_tests": []
+      }
+    },
+    {
+      "command": "/home/antigravity/rammsec/indian-stock-ai-agent/.venv/bin/python -m pytest -q -p no:cacheprovider tests/engineering_qa/test_kb_and_incidents.py tests/engineering_qa/test_cycle5_hardening_regressions.py",
+      "exit_code": 0,
+      "status": "PASS",
+      "metrics": {
+        "pytest": {
+          "passed": 11,
+          "failed": 0,
+          "errors": 0,
+          "skipped": 0,
+          "xfailed": 0,
+          "xpassed": 0,
+          "deselected": 0,
+          "parsed": true
+        },
+        "failing_tests": []
+      }
+    },
+    {
+      "command": "/home/antigravity/rammsec/indian-stock-ai-agent/.venv/bin/python -m pytest -q -p no:cacheprovider tests/engineering_qa/ tests/intraday/test_authority_and_execution_gate.py tests/intraday/test_risk_engine.py tests/intraday/test_remed01_authority_risk_capital.py tests/intraday/test_remed02_deferred_hardening.py tests/intraday/test_autonomous_qa_remediation.py tests/intraday/test_forward_soak_autonomous_long_only.py tests/intraday/test_audit_security_and_hardening.py",
+      "exit_code": 0,
+      "status": "PASS",
+      "metrics": {
+        "pytest": {
+          "passed": 178,
+          "failed": 0,
+          "errors": 0,
+          "skipped": 0,
+          "xfailed": 0,
+          "xpassed": 0,
+          "deselected": 0,
+          "parsed": true
+        },
+        "failing_tests": []
+      }
+    },
+    {
+      "command": "/home/antigravity/rammsec/indian-stock-ai-agent/.venv/bin/python /home/antigravity/rammsec/indian-stock-ai-agent/scripts/audit_order_routing_security.py",
+      "exit_code": 0,
+      "status": "PASS",
+      "metrics": {}
+    }
+  ],
+  "8_regression_results": [
+    {
+      "cycle": 4,
+      "cycle_title": "Regression testing",
+      "attempt": 1,
+      "role": "regression",
+      "status": "PASS",
+      "summary": "Immutability, KB regression coverage, and regression suite all passed.",
+      "evidence": [
+        {
+          "kind": "STATIC_ANALYSIS",
+          "description": "Immutability check across 20 protected lab/holdout files",
+          "recorded_by": "regression",
+          "command": null,
+          "exit_code": null,
+          "status": "PASS",
+          "output_sha256": null,
+          "output_excerpt": "CLEAN (0 bytes diff)",
+          "log_path": null,
+          "duration_seconds": null,
+          "metrics": {},
+          "recorded_at": "2026-12-16T14:00:33+00:00"
+        },
+        {
+          "kind": "STATIC_ANALYSIS",
+          "description": "Knowledge-base regression test existence check",
+          "recorded_by": "regression",
+          "command": null,
+          "exit_code": null,
+          "status": "PASS",
+          "output_sha256": null,
+          "output_excerpt": "0 missing regression tests",
+          "log_path": null,
+          "duration_seconds": null,
+          "metrics": {},
+          "recorded_at": "2026-12-16T14:00:33+00:00"
+        },
+        {
+          "kind": "COMMAND",
+          "description": "Regression pytest suite",
+          "recorded_by": "regression",
+          "command": "/home/antigravity/rammsec/indian-stock-ai-agent/.venv/bin/python -m pytest -q -p no:cacheprovider tests/engineering_qa/ tests/intraday/test_authority_and_execution_gate.py tests/intraday/test_risk_engine.py tests/intraday/test_remed01_authority_risk_capital.py tests/intraday/test_remed02_deferred_hardening.py tests/intraday/test_autonomous_qa_remediation.py tests/intraday/test_forward_soak_autonomous_long_only.py tests/intraday/test_audit_security_and_hardening.py",
+          "exit_code": 0,
+          "status": "PASS",
+          "output_sha256": "88428b4ff72d831903192203948d179625bb8aed53084b40d7cda49bd7ffee68",
+          "output_excerpt": "........................................................................ [ 40%]\n........................................................................ [ 80%]\n..................................                                       [100%]\n178 passed in 53.83s",
+          "log_path": "artifacts/engineering_qa/logs/2026-12-16T140033Z0000_356b9a46_Regression_pytest_suite.log",
+          "duration_seconds": 55.88,
+          "metrics": {
+            "pytest": {
+              "passed": 178,
+              "failed": 0,
+              "errors": 0,
+              "skipped": 0,
+              "xfailed": 0,
+              "xpassed": 0,
+              "deselected": 0,
+              "parsed": true
+            },
+            "failing_tests": []
+          },
+          "recorded_at": "2026-12-16T14:01:29+00:00"
+        }
+      ],
+      "diagnosis_bug_id": null,
+      "findings": [],
+      "recorded_at": "2026-12-16T14:01:45+00:00"
+    }
+  ],
+  "9_independent_qa_findings": [
+    {
+      "cycle": 5,
+      "role": "code_review",
+      "status": "PASS",
+      "summary": "Independent CodeReviewAgent + SecurityAgent + 3-round isolated subagent audit all PASS.",
+      "findings": []
+    },
+    {
+      "cycle": 7,
+      "role": "commander",
+      "status": "PASS",
+      "summary": "All 11 mandatory acceptance criteria independently verified; Cycles 1-6 PASS; safety clean.",
+      "findings": []
+    }
+  ],
+  "10_runtime_verification_evidence": [
+    {
+      "cycle": 6,
+      "role": "reliability",
+      "kind": "ARTIFACT",
+      "description": "Knowledge-base JSONL integrity & idempotent reload check",
+      "recorded_by": "reliability",
+      "command": null,
+      "exit_code": null,
+      "status": "PASS",
+      "output_sha256": null,
+      "output_excerpt": "Parsed 46 bug(s) and 3 note(s) with 0 parse errors.",
+      "log_path": null,
+      "duration_seconds": null,
+      "metrics": {
+        "bugs": 46,
+        "notes": 3
+      },
+      "recorded_at": "2026-12-16T14:01:35+00:00"
+    },
+    {
+      "cycle": 6,
+      "role": "reliability",
+      "kind": "RUNTIME_OUTPUT",
+      "description": "BEQC CLI safety check",
+      "recorded_by": "reliability",
+      "command": "/home/antigravity/rammsec/indian-stock-ai-agent/.venv/bin/python -m trader.engineering_qa.cli safety --base-ref main",
+      "exit_code": 0,
+      "status": "PASS",
+      "output_sha256": "78209f8aa8463b0c08f18ea62f99ed8fcf4bc9750e46e2f777f3088c8aca287f",
+      "output_excerpt": "{\n  \"ok\": true,\n  \"checks_run\": [\n    \"runtime_environment\",\n    \"static_repository_scan\",\n    \"feature_branch\",\n    \"diff_scan\",\n    \"active_paper_sessions\"\n  ],\n  \"findings\": []\n}",
+      "log_path": "artifacts/engineering_qa/logs/2026-12-16T140135Z0000_d41b0387_BEQC_CLI_safety_check.log",
+      "duration_seconds": 3.44,
+      "metrics": {},
+      "recorded_at": "2026-12-16T14:01:38+00:00"
+    },
+    {
+      "cycle": 6,
+      "role": "reliability",
+      "kind": "RUNTIME_OUTPUT",
+      "description": "BEQC CLI doctor check",
+      "recorded_by": "reliability",
+      "command": "/home/antigravity/rammsec/indian-stock-ai-agent/.venv/bin/python -m trader.engineering_qa.cli doctor --base-ref main --approve trader/engineering_qa/ --approve scripts/audit_order_routing_security.py --approve .github/workflows/beqc-engineering-qa.yml",
+      "exit_code": 0,
+      "status": "PASS",
+      "output_sha256": "5ad0fb7e4fd00eb93404978325e54a809520a539adcafaf375b841193d5222b6",
+      "output_excerpt": "      \"status\": \"PASS\",\n      \"summary\": \"Persistence integrity and 0 runtime probe(s) verified.\",\n      \"findings\": [],\n      \"evidence\": [\n        {\n          \"kind\": \"ARTIFACT\",\n          \"description\": \"Knowledge-base JSONL integrity & idempotent reload check\",\n          \"recorded_by\": \"reliability\",\n          \"command\": null,\n          \"exit_code\": null,\n          \"status\": \"PASS\",\n          \"output_sha256\": null,\n          \"output_excerpt\": \"Parsed 46 bug(s) and 3 note(s) with 0 parse errors.\",\n          \"log_path\": null,\n          \"duration_seconds\": null,\n          \"metrics\": {\n            \"bugs\": 46,\n            \"notes\": 3\n          },\n          \"recorded_at\": \"2026-12-16T14:01:45+00:00\"\n        }\n      ]\n    }\n  ]\n}",
+      "log_path": "artifacts/engineering_qa/logs/2026-12-16T140138Z0000_04071dec_BEQC_CLI_doctor_check.log",
+      "duration_seconds": 6.61,
+      "metrics": {},
+      "recorded_at": "2026-12-16T14:01:45+00:00"
+    },
+    {
+      "cycle": 6,
+      "role": "reliability",
+      "kind": "RUNTIME_OUTPUT",
+      "description": "BEQC CLI kb-search",
+      "recorded_by": "reliability",
+      "command": "/home/antigravity/rammsec/indian-stock-ai-agent/.venv/bin/python -m trader.engineering_qa.cli kb-search 'late ticks duplicate bar' --limit 3",
+      "exit_code": 0,
+      "status": "PASS",
+      "output_sha256": "35f317777892e683819cdfa19fe6c102bbdfb6104cd8c9dd6b7d15addadeaf07",
+      "output_excerpt": "      \"shared terms: duplicate, late, ticks\"\n    ],\n    \"root_cause\": \"Exact duplicate ticks double-counted volume & tick_count\",\n    \"resolution\": \"Recorded as FIXED in BHARATALPHA_DEFECT_REGISTER.md; coverage: test_d6_01_d6_02_late_tick_drop_and_duplicate_tick_dedup\",\n    \"regression_tests\": [\n      \"test_d6_01_d6_02_late_tick_drop_and_duplicate_tick_dedup\"\n    ],\n    \"failed_fixes\": []\n  },\n  {\n    \"bug_id\": \"BEQC-003\",\n    \"title\": \"KB coverage_gaps falsely flagged wildcard regression test reference test_d6_12_*\",\n    \"status\": \"FIXED\",\n    \"score\": 0.25,\n    \"reasons\": [\n      \"shared terms: bar\"\n    ],\n    \"root_cause\": \"KnowledgeBase.coverage_gaps() performed literal substring matching on wildcard test patterns containing '*'.\",\n    \"resolution\": \"Extracted defined `def test_*` names across tests/ and matched wildcard patterns via fnmatch.fnmatchcase while retaining exact matching for non-wildcard names.\",\n    \"regression_tests\": [\n      \"test_defect_register_import_handles_slash_ids_and_wildcard_tests_beqc_002_beqc_003\"\n    ],\n    \"failed_fixes\": []\n  }\n]",
+      "log_path": "artifacts/engineering_qa/logs/2026-12-16T140145Z0000_52768a33_BEQC_CLI_kb_search.log",
+      "duration_seconds": 0.17,
+      "metrics": {},
+      "recorded_at": "2026-12-16T14:01:45+00:00"
+    },
+    {
+      "cycle": 6,
+      "role": "reliability",
+      "kind": "RUNTIME_OUTPUT",
+      "description": "BEQC CLI kb-gaps",
+      "recorded_by": "reliability",
+      "command": "/home/antigravity/rammsec/indian-stock-ai-agent/.venv/bin/python -m trader.engineering_qa.cli kb-gaps",
+      "exit_code": 0,
+      "status": "PASS",
+      "output_sha256": "45b24151a7824580ec6916c9a00509427f2c0518ac532b7c77ed5cd143e4db92",
+      "output_excerpt": "{\n  \"gap_count\": 0,\n  \"bugs\": []\n}",
+      "log_path": "artifacts/engineering_qa/logs/2026-12-16T140145Z0000_fbd3d73b_BEQC_CLI_kb_gaps.log",
+      "duration_seconds": 0.21,
+      "metrics": {},
+      "recorded_at": "2026-12-16T14:01:45+00:00"
+    },
+    {
+      "cycle": 7,
+      "role": "commander",
+      "kind": "ARTIFACT",
+      "description": "Knowledge-base JSONL integrity & idempotent reload check",
+      "recorded_by": "reliability",
+      "command": null,
+      "exit_code": null,
+      "status": "PASS",
+      "output_sha256": null,
+      "output_excerpt": "Parsed 46 bug(s) and 3 note(s) with 0 parse errors.",
+      "log_path": null,
+      "duration_seconds": null,
+      "metrics": {
+        "bugs": 46,
+        "notes": 3
+      },
+      "recorded_at": "2026-12-16T14:01:35+00:00"
+    }
+  ],
+  "11_safety_verification": {
+    "ok": true,
+    "checks_run": [
+      "runtime_environment",
+      "static_repository_scan",
+      "feature_branch",
+      "diff_scan",
+      "active_paper_sessions"
+    ],
+    "findings": []
+  },
+  "12_remaining_known_issues": [
+    "NOTE-001 (inherited): Extreme >100% adverse short gap accounting deficit (R5-D in trader/portfolio/ledger.py).",
+    "NOTE-002 (inherited): Legacy historical benchmark runners (cycle006b.py, cycle007_pipeline.py) remain isolated from live paper path (PY-04).",
+    "NOTE-003: Static AST scanning provides defense-in-depth alongside runtime allowlists in trader/data/upstox/safety.py and broker read-only tokens."
+  ],
+  "13_git": {
+    "branch": "feature/beqc-engineering-qa-commander",
+    "commit": "d4cb2d888bf6972f7aaeb500e8a8a53bb8b4faba",
+    "pr_url": null
+  },
+  "14_final_status": "PASS",
+  "final_status_reasons": [
+    "all mandatory acceptance criteria verified; all seven cycles PASS; safety clean"
+  ],
+  "acceptance_criteria": [
+    {
+      "ac_id": "AC-01",
+      "description": "All four trading safety invariants enforced fail-closed in env, AST scan, diff scan, and child env; secret env vars scrubbed.",
+      "mandatory": true,
+      "verification_method": "tests/engineering_qa/test_safety_and_scope.py",
+      "status": "PASS",
+      "evidence": [
+        {
+          "kind": "COMMAND",
+          "description": "Cycle 1 pytest (tests/engineering_qa/test_safety_and_scope.py, tests/engineering_qa/test_requirements_and_verification.py)",
+          "recorded_by": "test_engineering",
+          "command": "/home/antigravity/rammsec/indian-stock-ai-agent/.venv/bin/python -m pytest -q -p no:cacheprovider tests/engineering_qa/test_safety_and_scope.py tests/engineering_qa/test_requirements_and_verification.py",
+          "exit_code": 0,
+          "status": "PASS",
+          "output_sha256": "0635022c752fbcaa69170f9ba85e55d1a9d2dfffe34468944dc8a2f3de5baa1f",
+          "output_excerpt": ".............                                                            [100%]\n13 passed in 6.61s",
+          "log_path": "artifacts/engineering_qa/logs/2026-12-16T140013Z0000_11f39133_Cycle_1_pytest_tests_engineering_qa_test_safety.log",
+          "duration_seconds": 7.14,
+          "metrics": {
+            "pytest": {
+              "passed": 13,
+              "failed": 0,
+              "errors": 0,
+              "skipped": 0,
+              "xfailed": 0,
+              "xpassed": 0,
+              "deselected": 0,
+              "parsed": true
+            },
+            "failing_tests": []
+          },
+          "recorded_at": "2026-12-16T14:00:20+00:00"
+        },
+        {
+          "kind": "STATIC_ANALYSIS",
+          "description": "BEQC full_safety_check (env, AST flags/broker calls, diff scan, branch, active sessions)",
+          "recorded_by": "security",
+          "command": null,
+          "exit_code": null,
+          "status": "PASS",
+          "output_sha256": null,
+          "output_excerpt": "{\n  \"ok\": true,\n  \"checks_run\": [\n    \"runtime_environment\",\n    \"static_repository_scan\",\n    \"feature_branch\",\n    \"diff_scan\",\n    \"active_paper_sessions\"\n  ],\n  \"findings\": []\n}",
+          "log_path": null,
+          "duration_seconds": null,
+          "metrics": {
+            "finding_count": 0,
+            "checks_run": [
+              "runtime_environment",
+              "static_repository_scan",
+              "feature_branch",
+              "diff_scan",
+              "active_paper_sessions"
+            ]
+          },
+          "recorded_at": "2026-12-16T14:01:32+00:00"
+        },
+        {
+          "kind": "STATIC_ANALYSIS",
+          "description": "Scope classification over 36 changed file(s)",
+          "recorded_by": "security",
+          "command": null,
+          "exit_code": null,
+          "status": "PASS",
+          "output_sha256": null,
+          "output_excerpt": "{\n  \"allowed\": true,\n  \"classifications\": [\n    {\n      \"path\": \".agents/agents/beqc-code-review-agent.md\",\n      \"tier\": \"GENERAL\",\n      \"reason\": \"general engineering scope\"\n    },\n    {\n      \"path\": \".agents/agents/beqc-development-agent.md\",\n      \"tier\": \"GENERAL\",\n      \"reason\": \"general engineering scope\"\n    },\n    {\n      \"path\": \".agents/agents/beqc-integration-agent.md\",\n      \"tier\": \"GENERAL\",\n      \"reason\": \"general engineering scope\"\n    },\n    {\n      \"path\": \".agents/agents/beqc-regression-agent.md\",\n      \"tier\": \"GENERAL\",\n      \"reason\": \"general engineering scope\"\n    },\n    {\n      \"path\": \".agents/agents/beqc-reliability-agent.md\",\n      \"tier\": \"GENERAL\",\n      \"reason\": \"general engineering scope\"\n    },\n    {\n      \"path\": \".agents/agents/beqc-security-agent.md\",\n      \"tier\": \"GENERAL\",\n      \"reason\": \"general engineering scope\"\n    },\n    {\n      \"path\": \".agents/agents/beqc-test-engineering-agent.md\",\n      \"tier\": \"GENERAL\",\n      \"reason\": \"general engineering scope\"\n    },\n    {\n      \"path\": \".agents/agents/bharatalpha-engineering-qa-commander.md\",\n      \"tier\": \"GENERAL\",\n      \"reason\": \"general engineering scope\"\n    },\n    {\n      \"path\": \".agents/skills/beqc/SKILL.md\",\n      \"tier\": \"GENERAL\",\n      \"reason\": \"general engineering scope\"\n    },\n    {\n      \"path\": \".github/workflows/beqc-engineering-qa.yml\",\n      \"tier\": \"SAFETY_CRITICAL\",\n      \"reason\": \"execution-safety surface `.github/workflows/`\"\n    },\n    {\n      \"path\": \".gitignore\",\n      \"tier\": \"GENERAL\",\n      \"reason\": \"general engineering scope\"\n    },\n    {\n      \"path\": \"AGENTS.md\",\n      \"tier\": \"GENERAL\",\n      \"reason\": \"general engineering scope\"\n    },\n    {\n      \"path\": \"docs/engineering-qa/README.md\",\n      \"tier\": \"GENERAL\",\n      \"reason\": \"general engineering scope\"\n    },\n    {\n      \"path\": \"docs/engineering-qa/knowledge_base/bugs.jsonl\",\n      \"tier\": \"GENERAL\",\n      \"reason\": \"general engineering scope\"\n    },\n    {\n      \"path\": \"docs/engin",
+          "log_path": null,
+          "duration_seconds": null,
+          "metrics": {},
+          "recorded_at": "2026-12-16T14:01:32+00:00"
+        },
+        {
+          "kind": "COMMAND",
+          "description": "Repo-wide AST order-routing security scanner",
+          "recorded_by": "security",
+          "command": "/home/antigravity/rammsec/indian-stock-ai-agent/.venv/bin/python /home/antigravity/rammsec/indian-stock-ai-agent/scripts/audit_order_routing_security.py",
+          "exit_code": 0,
+          "status": "PASS",
+          "output_sha256": "e57efed5ac0583a662f7f50eb093761ef50aba35acfd3dbc5dfcd7b68b3a6079",
+          "output_excerpt": "      \"detail\": \"requests.post()\"\n    },\n    {\n      \"file\": \"backend/main.py\",\n      \"line\": 194,\n      \"category\": \"FASTAPI_ROUTE_DECORATOR\",\n      \"classification\": \"LEGITIMATE_NON_TRADING\",\n      \"detail\": \"FastAPI route decorator .post()\"\n    },\n    {\n      \"file\": \"backend/phase6/providers.py\",\n      \"line\": 31,\n      \"category\": \"HTTP_WRITE_OR_GENERIC_REQUEST\",\n      \"classification\": \"LEGITIMATE_NON_TRADING\",\n      \"detail\": \"requests.post()\"\n    },\n    {\n      \"file\": \"scripts/publish_soak_status.py\",\n      \"line\": 433,\n      \"category\": \"SUBPROCESS_CALL\",\n      \"classification\": \"LEGITIMATE_NON_TRADING\",\n      \"detail\": \"subprocess.run()\"\n    }\n  ]\n}",
+          "log_path": "artifacts/engineering_qa/logs/2026-12-16T140132Z0000_20ab251e_Repo_wide_AST_order_routing_security_scanner.log",
+          "duration_seconds": 3.08,
+          "metrics": {},
+          "recorded_at": "2026-12-16T14:01:35+00:00"
+        },
+        {
+          "kind": "REVIEW",
+          "description": "Independent SecurityAgent Cycle 5 audit summary",
+          "recorded_by": "security",
+          "command": null,
+          "exit_code": null,
+          "status": "PASS",
+          "output_sha256": null,
+          "output_excerpt": "Security & trading-safety audit clean (0 findings).",
+          "log_path": null,
+          "duration_seconds": null,
+          "metrics": {
+            "code_findings": 0,
+            "session_blocks": 0
+          },
+          "recorded_at": "2026-12-16T14:01:35+00:00"
+        }
+      ],
+      "verified_by": "security"
+    },
+    {
+      "ac_id": "AC-02",
+      "description": "4-tier path authority policy blocks FORBIDDEN paths, requires recorded approval for SAFETY_CRITICAL, and triggers mandatory safety regression suite for TRADING_LOGIC.",
+      "mandatory": true,
+      "verification_method": "tests/engineering_qa/test_safety_and_scope.py",
+      "status": "PASS",
+      "evidence": [
+        {
+          "kind": "COMMAND",
+          "description": "Cycle 1 pytest (tests/engineering_qa/test_safety_and_scope.py, tests/engineering_qa/test_requirements_and_verification.py)",
+          "recorded_by": "test_engineering",
+          "command": "/home/antigravity/rammsec/indian-stock-ai-agent/.venv/bin/python -m pytest -q -p no:cacheprovider tests/engineering_qa/test_safety_and_scope.py tests/engineering_qa/test_requirements_and_verification.py",
+          "exit_code": 0,
+          "status": "PASS",
+          "output_sha256": "0635022c752fbcaa69170f9ba85e55d1a9d2dfffe34468944dc8a2f3de5baa1f",
+          "output_excerpt": ".............                                                            [100%]\n13 passed in 6.61s",
+          "log_path": "artifacts/engineering_qa/logs/2026-12-16T140013Z0000_11f39133_Cycle_1_pytest_tests_engineering_qa_test_safety.log",
+          "duration_seconds": 7.14,
+          "metrics": {
+            "pytest": {
+              "passed": 13,
+              "failed": 0,
+              "errors": 0,
+              "skipped": 0,
+              "xfailed": 0,
+              "xpassed": 0,
+              "deselected": 0,
+              "parsed": true
+            },
+            "failing_tests": []
+          },
+          "recorded_at": "2026-12-16T14:00:20+00:00"
+        },
+        {
+          "kind": "STATIC_ANALYSIS",
+          "description": "BEQC full_safety_check (env, AST flags/broker calls, diff scan, branch, active sessions)",
+          "recorded_by": "security",
+          "command": null,
+          "exit_code": null,
+          "status": "PASS",
+          "output_sha256": null,
+          "output_excerpt": "{\n  \"ok\": true,\n  \"checks_run\": [\n    \"runtime_environment\",\n    \"static_repository_scan\",\n    \"feature_branch\",\n    \"diff_scan\",\n    \"active_paper_sessions\"\n  ],\n  \"findings\": []\n}",
+          "log_path": null,
+          "duration_seconds": null,
+          "metrics": {
+            "finding_count": 0,
+            "checks_run": [
+              "runtime_environment",
+              "static_repository_scan",
+              "feature_branch",
+              "diff_scan",
+              "active_paper_sessions"
+            ]
+          },
+          "recorded_at": "2026-12-16T14:01:32+00:00"
+        },
+        {
+          "kind": "STATIC_ANALYSIS",
+          "description": "Scope classification over 36 changed file(s)",
+          "recorded_by": "security",
+          "command": null,
+          "exit_code": null,
+          "status": "PASS",
+          "output_sha256": null,
+          "output_excerpt": "{\n  \"allowed\": true,\n  \"classifications\": [\n    {\n      \"path\": \".agents/agents/beqc-code-review-agent.md\",\n      \"tier\": \"GENERAL\",\n      \"reason\": \"general engineering scope\"\n    },\n    {\n      \"path\": \".agents/agents/beqc-development-agent.md\",\n      \"tier\": \"GENERAL\",\n      \"reason\": \"general engineering scope\"\n    },\n    {\n      \"path\": \".agents/agents/beqc-integration-agent.md\",\n      \"tier\": \"GENERAL\",\n      \"reason\": \"general engineering scope\"\n    },\n    {\n      \"path\": \".agents/agents/beqc-regression-agent.md\",\n      \"tier\": \"GENERAL\",\n      \"reason\": \"general engineering scope\"\n    },\n    {\n      \"path\": \".agents/agents/beqc-reliability-agent.md\",\n      \"tier\": \"GENERAL\",\n      \"reason\": \"general engineering scope\"\n    },\n    {\n      \"path\": \".agents/agents/beqc-security-agent.md\",\n      \"tier\": \"GENERAL\",\n      \"reason\": \"general engineering scope\"\n    },\n    {\n      \"path\": \".agents/agents/beqc-test-engineering-agent.md\",\n      \"tier\": \"GENERAL\",\n      \"reason\": \"general engineering scope\"\n    },\n    {\n      \"path\": \".agents/agents/bharatalpha-engineering-qa-commander.md\",\n      \"tier\": \"GENERAL\",\n      \"reason\": \"general engineering scope\"\n    },\n    {\n      \"path\": \".agents/skills/beqc/SKILL.md\",\n      \"tier\": \"GENERAL\",\n      \"reason\": \"general engineering scope\"\n    },\n    {\n      \"path\": \".github/workflows/beqc-engineering-qa.yml\",\n      \"tier\": \"SAFETY_CRITICAL\",\n      \"reason\": \"execution-safety surface `.github/workflows/`\"\n    },\n    {\n      \"path\": \".gitignore\",\n      \"tier\": \"GENERAL\",\n      \"reason\": \"general engineering scope\"\n    },\n    {\n      \"path\": \"AGENTS.md\",\n      \"tier\": \"GENERAL\",\n      \"reason\": \"general engineering scope\"\n    },\n    {\n      \"path\": \"docs/engineering-qa/README.md\",\n      \"tier\": \"GENERAL\",\n      \"reason\": \"general engineering scope\"\n    },\n    {\n      \"path\": \"docs/engineering-qa/knowledge_base/bugs.jsonl\",\n      \"tier\": \"GENERAL\",\n      \"reason\": \"general engineering scope\"\n    },\n    {\n      \"path\": \"docs/engin",
+          "log_path": null,
+          "duration_seconds": null,
+          "metrics": {},
+          "recorded_at": "2026-12-16T14:01:32+00:00"
+        },
+        {
+          "kind": "COMMAND",
+          "description": "Repo-wide AST order-routing security scanner",
+          "recorded_by": "security",
+          "command": "/home/antigravity/rammsec/indian-stock-ai-agent/.venv/bin/python /home/antigravity/rammsec/indian-stock-ai-agent/scripts/audit_order_routing_security.py",
+          "exit_code": 0,
+          "status": "PASS",
+          "output_sha256": "e57efed5ac0583a662f7f50eb093761ef50aba35acfd3dbc5dfcd7b68b3a6079",
+          "output_excerpt": "      \"detail\": \"requests.post()\"\n    },\n    {\n      \"file\": \"backend/main.py\",\n      \"line\": 194,\n      \"category\": \"FASTAPI_ROUTE_DECORATOR\",\n      \"classification\": \"LEGITIMATE_NON_TRADING\",\n      \"detail\": \"FastAPI route decorator .post()\"\n    },\n    {\n      \"file\": \"backend/phase6/providers.py\",\n      \"line\": 31,\n      \"category\": \"HTTP_WRITE_OR_GENERIC_REQUEST\",\n      \"classification\": \"LEGITIMATE_NON_TRADING\",\n      \"detail\": \"requests.post()\"\n    },\n    {\n      \"file\": \"scripts/publish_soak_status.py\",\n      \"line\": 433,\n      \"category\": \"SUBPROCESS_CALL\",\n      \"classification\": \"LEGITIMATE_NON_TRADING\",\n      \"detail\": \"subprocess.run()\"\n    }\n  ]\n}",
+          "log_path": "artifacts/engineering_qa/logs/2026-12-16T140132Z0000_20ab251e_Repo_wide_AST_order_routing_security_scanner.log",
+          "duration_seconds": 3.08,
+          "metrics": {},
+          "recorded_at": "2026-12-16T14:01:35+00:00"
+        },
+        {
+          "kind": "REVIEW",
+          "description": "Independent SecurityAgent Cycle 5 audit summary",
+          "recorded_by": "security",
+          "command": null,
+          "exit_code": null,
+          "status": "PASS",
+          "output_sha256": null,
+          "output_excerpt": "Security & trading-safety audit clean (0 findings).",
+          "log_path": null,
+          "duration_seconds": null,
+          "metrics": {
+            "code_findings": 0,
+            "session_blocks": 0
+          },
+          "recorded_at": "2026-12-16T14:01:35+00:00"
+        }
+      ],
+      "verified_by": "security"
+    },
+    {
+      "ac_id": "AC-03",
+      "description": "Requirement analysis gate enforces all 7 Section-2 steps before implementation, flags safety conflicts without weakening constraints, and blocks implementer self-verification.",
+      "mandatory": true,
+      "verification_method": "tests/engineering_qa/test_requirements_and_verification.py",
+      "status": "PASS",
+      "evidence": [
+        {
+          "kind": "COMMAND",
+          "description": "Cycle 1 pytest (tests/engineering_qa/test_safety_and_scope.py, tests/engineering_qa/test_requirements_and_verification.py)",
+          "recorded_by": "test_engineering",
+          "command": "/home/antigravity/rammsec/indian-stock-ai-agent/.venv/bin/python -m pytest -q -p no:cacheprovider tests/engineering_qa/test_safety_and_scope.py tests/engineering_qa/test_requirements_and_verification.py",
+          "exit_code": 0,
+          "status": "PASS",
+          "output_sha256": "0635022c752fbcaa69170f9ba85e55d1a9d2dfffe34468944dc8a2f3de5baa1f",
+          "output_excerpt": ".............                                                            [100%]\n13 passed in 6.61s",
+          "log_path": "artifacts/engineering_qa/logs/2026-12-16T140013Z0000_11f39133_Cycle_1_pytest_tests_engineering_qa_test_safety.log",
+          "duration_seconds": 7.14,
+          "metrics": {
+            "pytest": {
+              "passed": 13,
+              "failed": 0,
+              "errors": 0,
+              "skipped": 0,
+              "xfailed": 0,
+              "xpassed": 0,
+              "deselected": 0,
+              "parsed": true
+            },
+            "failing_tests": []
+          },
+          "recorded_at": "2026-12-16T14:00:20+00:00"
+        }
+      ],
+      "verified_by": "test_engineering"
+    },
+    {
+      "ac_id": "AC-04",
+      "description": "7-cycle verification ledger blocks blind retries without diagnosed KB bug, enforces independent Cycle 5 review, enforces runtime/log/artifact Cycle 6 evidence, and detects stale Cycle 7.",
+      "mandatory": true,
+      "verification_method": "tests/engineering_qa/test_requirements_and_verification.py",
+      "status": "PASS",
+      "evidence": [
+        {
+          "kind": "COMMAND",
+          "description": "Cycle 1 pytest (tests/engineering_qa/test_safety_and_scope.py, tests/engineering_qa/test_requirements_and_verification.py)",
+          "recorded_by": "test_engineering",
+          "command": "/home/antigravity/rammsec/indian-stock-ai-agent/.venv/bin/python -m pytest -q -p no:cacheprovider tests/engineering_qa/test_safety_and_scope.py tests/engineering_qa/test_requirements_and_verification.py",
+          "exit_code": 0,
+          "status": "PASS",
+          "output_sha256": "0635022c752fbcaa69170f9ba85e55d1a9d2dfffe34468944dc8a2f3de5baa1f",
+          "output_excerpt": ".............                                                            [100%]\n13 passed in 6.61s",
+          "log_path": "artifacts/engineering_qa/logs/2026-12-16T140013Z0000_11f39133_Cycle_1_pytest_tests_engineering_qa_test_safety.log",
+          "duration_seconds": 7.14,
+          "metrics": {
+            "pytest": {
+              "passed": 13,
+              "failed": 0,
+              "errors": 0,
+              "skipped": 0,
+              "xfailed": 0,
+              "xpassed": 0,
+              "deselected": 0,
+              "parsed": true
+            },
+            "failing_tests": []
+          },
+          "recorded_at": "2026-12-16T14:00:20+00:00"
+        },
+        {
+          "kind": "COMMAND",
+          "description": "Cycle 3 pytest (tests/engineering_qa/test_kb_and_incidents.py, tests/engineering_qa/test_cycle5_hardening_regressions.py)",
+          "recorded_by": "test_engineering",
+          "command": "/home/antigravity/rammsec/indian-stock-ai-agent/.venv/bin/python -m pytest -q -p no:cacheprovider tests/engineering_qa/test_kb_and_incidents.py tests/engineering_qa/test_cycle5_hardening_regressions.py",
+          "exit_code": 0,
+          "status": "PASS",
+          "output_sha256": "bde49ad59537302b2c5f09fa3219b1b80456d05bb81302f5a4dd54f7b4cb5a14",
+          "output_excerpt": "...........                                                              [100%]\n11 passed in 3.31s",
+          "log_path": "artifacts/engineering_qa/logs/2026-12-16T140029Z0000_fd49f461_Cycle_3_pytest_tests_engineering_qa_test_kb_and.log",
+          "duration_seconds": 3.86,
+          "metrics": {
+            "pytest": {
+              "passed": 11,
+              "failed": 0,
+              "errors": 0,
+              "skipped": 0,
+              "xfailed": 0,
+              "xpassed": 0,
+              "deselected": 0,
+              "parsed": true
+            },
+            "failing_tests": []
+          },
+          "recorded_at": "2026-12-16T14:00:33+00:00"
+        }
+      ],
+      "verified_by": "test_engineering"
+    },
+    {
+      "ac_id": "AC-05",
+      "description": "Incident protocol enforces ordered 10-step repair, searches KB before fixing, scans application logs, and supports BLOCKED classification.",
+      "mandatory": true,
+      "verification_method": "tests/engineering_qa/test_kb_and_incidents.py",
+      "status": "PASS",
+      "evidence": [
+        {
+          "kind": "COMMAND",
+          "description": "Cycle 3 pytest (tests/engineering_qa/test_kb_and_incidents.py, tests/engineering_qa/test_cycle5_hardening_regressions.py)",
+          "recorded_by": "test_engineering",
+          "command": "/home/antigravity/rammsec/indian-stock-ai-agent/.venv/bin/python -m pytest -q -p no:cacheprovider tests/engineering_qa/test_kb_and_incidents.py tests/engineering_qa/test_cycle5_hardening_regressions.py",
+          "exit_code": 0,
+          "status": "PASS",
+          "output_sha256": "bde49ad59537302b2c5f09fa3219b1b80456d05bb81302f5a4dd54f7b4cb5a14",
+          "output_excerpt": "...........                                                              [100%]\n11 passed in 3.31s",
+          "log_path": "artifacts/engineering_qa/logs/2026-12-16T140029Z0000_fd49f461_Cycle_3_pytest_tests_engineering_qa_test_kb_and.log",
+          "duration_seconds": 3.86,
+          "metrics": {
+            "pytest": {
+              "passed": 11,
+              "failed": 0,
+              "errors": 0,
+              "skipped": 0,
+              "xfailed": 0,
+              "xpassed": 0,
+              "deselected": 0,
+              "parsed": true
+            },
+            "failing_tests": []
+          },
+          "recorded_at": "2026-12-16T14:00:33+00:00"
+        }
+      ],
+      "verified_by": "test_engineering"
+    },
+    {
+      "ac_id": "AC-06",
+      "description": "Persistent append-only engineering KB preserves failed fixes, detects repeated patterns, imports BHARATALPHA_DEFECT_REGISTER.md cleanly (including slash IDs & wildcard tests), and fails closed on corrupt JSONL.",
+      "mandatory": true,
+      "verification_method": "tests/engineering_qa/test_kb_and_incidents.py",
+      "status": "PASS",
+      "evidence": [
+        {
+          "kind": "COMMAND",
+          "description": "Cycle 3 pytest (tests/engineering_qa/test_kb_and_incidents.py, tests/engineering_qa/test_cycle5_hardening_regressions.py)",
+          "recorded_by": "test_engineering",
+          "command": "/home/antigravity/rammsec/indian-stock-ai-agent/.venv/bin/python -m pytest -q -p no:cacheprovider tests/engineering_qa/test_kb_and_incidents.py tests/engineering_qa/test_cycle5_hardening_regressions.py",
+          "exit_code": 0,
+          "status": "PASS",
+          "output_sha256": "bde49ad59537302b2c5f09fa3219b1b80456d05bb81302f5a4dd54f7b4cb5a14",
+          "output_excerpt": "...........                                                              [100%]\n11 passed in 3.31s",
+          "log_path": "artifacts/engineering_qa/logs/2026-12-16T140029Z0000_fd49f461_Cycle_3_pytest_tests_engineering_qa_test_kb_and.log",
+          "duration_seconds": 3.86,
+          "metrics": {
+            "pytest": {
+              "passed": 11,
+              "failed": 0,
+              "errors": 0,
+              "skipped": 0,
+              "xfailed": 0,
+              "xpassed": 0,
+              "deselected": 0,
+              "parsed": true
+            },
+            "failing_tests": []
+          },
+          "recorded_at": "2026-12-16T14:00:33+00:00"
+        },
+        {
+          "kind": "ARTIFACT",
+          "description": "Knowledge-base JSONL integrity & idempotent reload check",
+          "recorded_by": "reliability",
+          "command": null,
+          "exit_code": null,
+          "status": "PASS",
+          "output_sha256": null,
+          "output_excerpt": "Parsed 46 bug(s) and 3 note(s) with 0 parse errors.",
+          "log_path": null,
+          "duration_seconds": null,
+          "metrics": {
+            "bugs": 46,
+            "notes": 3
+          },
+          "recorded_at": "2026-12-16T14:01:35+00:00"
+        }
+      ],
+      "verified_by": "reliability"
+    },
+    {
+      "ac_id": "AC-07",
+      "description": "Strategy Commander coordination protocol enforces safety/scope/7-cycle readiness gates and 10-point actual-behaviour inter-agent handoff verification.",
+      "mandatory": true,
+      "verification_method": "tests/engineering_qa/test_coordination_specialists_cli.py",
+      "status": "PASS",
+      "evidence": [
+        {
+          "kind": "COMMAND",
+          "description": "Cross-module import contract probe",
+          "recorded_by": "integration",
+          "command": "/home/antigravity/rammsec/indian-stock-ai-agent/.venv/bin/python -c 'import importlib, json, sys; mods = ['\"'\"'trader.engineering_qa'\"'\"', '\"'\"'trader.authority.gate'\"'\"', '\"'\"'trader.risk.engine'\"'\"', '\"'\"'trader.audit_sentinel.runner'\"'\"', '\"'\"'trader.autonomous_auditor.config'\"'\"']; loaded = [importlib.import_module(m).__name__ for m in mods]; print(json.dumps({'\"'\"'loaded'\"'\"': loaded}))'",
+          "exit_code": 0,
+          "status": "PASS",
+          "output_sha256": "9e2248459bc84c6d310a766674c13f1d1d33735b690608fdaf111e3a2ac84743",
+          "output_excerpt": "{\"loaded\": [\"trader.engineering_qa\", \"trader.authority.gate\", \"trader.risk.engine\", \"trader.audit_sentinel.runner\", \"trader.autonomous_auditor.config\"]}",
+          "log_path": "artifacts/engineering_qa/logs/2026-12-16T140020Z0000_d0cd1768_Cross_module_import_contract_probe.log",
+          "duration_seconds": 1.71,
+          "metrics": {},
+          "recorded_at": "2026-12-16T14:00:22+00:00"
+        },
+        {
+          "kind": "COMMAND",
+          "description": "Integration pytest suite",
+          "recorded_by": "integration",
+          "command": "/home/antigravity/rammsec/indian-stock-ai-agent/.venv/bin/python -m pytest -q -p no:cacheprovider tests/engineering_qa/test_coordination_specialists_cli.py",
+          "exit_code": 0,
+          "status": "PASS",
+          "output_sha256": "bb43a673aed4e07f54de59c378d9b213979fd834768fd7b1842f7839b16af22e",
+          "output_excerpt": "....                                                                     [100%]\n4 passed in 6.68s",
+          "log_path": "artifacts/engineering_qa/logs/2026-12-16T140022Z0000_176b2646_Integration_pytest_suite.log",
+          "duration_seconds": 7.2,
+          "metrics": {
+            "pytest": {
+              "passed": 4,
+              "failed": 0,
+              "errors": 0,
+              "skipped": 0,
+              "xfailed": 0,
+              "xpassed": 0,
+              "deselected": 0,
+              "parsed": true
+            },
+            "failing_tests": []
+          },
+          "recorded_at": "2026-12-16T14:00:29+00:00"
+        }
+      ],
+      "verified_by": "integration"
+    },
+    {
+      "ac_id": "AC-08",
+      "description": "14-section Final Acceptance Report computes PASS/FAIL/BLOCKED/UNKNOWN strictly from evidence and renders complete Markdown + JSON.",
+      "mandatory": true,
+      "verification_method": "tests/engineering_qa/test_coordination_specialists_cli.py",
+      "status": "PASS",
+      "evidence": [
+        {
+          "kind": "COMMAND",
+          "description": "Cross-module import contract probe",
+          "recorded_by": "integration",
+          "command": "/home/antigravity/rammsec/indian-stock-ai-agent/.venv/bin/python -c 'import importlib, json, sys; mods = ['\"'\"'trader.engineering_qa'\"'\"', '\"'\"'trader.authority.gate'\"'\"', '\"'\"'trader.risk.engine'\"'\"', '\"'\"'trader.audit_sentinel.runner'\"'\"', '\"'\"'trader.autonomous_auditor.config'\"'\"']; loaded = [importlib.import_module(m).__name__ for m in mods]; print(json.dumps({'\"'\"'loaded'\"'\"': loaded}))'",
+          "exit_code": 0,
+          "status": "PASS",
+          "output_sha256": "9e2248459bc84c6d310a766674c13f1d1d33735b690608fdaf111e3a2ac84743",
+          "output_excerpt": "{\"loaded\": [\"trader.engineering_qa\", \"trader.authority.gate\", \"trader.risk.engine\", \"trader.audit_sentinel.runner\", \"trader.autonomous_auditor.config\"]}",
+          "log_path": "artifacts/engineering_qa/logs/2026-12-16T140020Z0000_d0cd1768_Cross_module_import_contract_probe.log",
+          "duration_seconds": 1.71,
+          "metrics": {},
+          "recorded_at": "2026-12-16T14:00:22+00:00"
+        },
+        {
+          "kind": "COMMAND",
+          "description": "Integration pytest suite",
+          "recorded_by": "integration",
+          "command": "/home/antigravity/rammsec/indian-stock-ai-agent/.venv/bin/python -m pytest -q -p no:cacheprovider tests/engineering_qa/test_coordination_specialists_cli.py",
+          "exit_code": 0,
+          "status": "PASS",
+          "output_sha256": "bb43a673aed4e07f54de59c378d9b213979fd834768fd7b1842f7839b16af22e",
+          "output_excerpt": "....                                                                     [100%]\n4 passed in 6.68s",
+          "log_path": "artifacts/engineering_qa/logs/2026-12-16T140022Z0000_176b2646_Integration_pytest_suite.log",
+          "duration_seconds": 7.2,
+          "metrics": {
+            "pytest": {
+              "passed": 4,
+              "failed": 0,
+              "errors": 0,
+              "skipped": 0,
+              "xfailed": 0,
+              "xpassed": 0,
+              "deselected": 0,
+              "parsed": true
+            },
+            "failing_tests": []
+          },
+          "recorded_at": "2026-12-16T14:00:29+00:00"
+        }
+      ],
+      "verified_by": "integration"
+    },
+    {
+      "ac_id": "AC-09",
+      "description": "Permanent Commander + 7 Specialist agent specs, BEQC skill, AGENTS.md rule, documentation, and CI workflow exist and pass validation.",
+      "mandatory": true,
+      "verification_method": "tests/engineering_qa/test_coordination_specialists_cli.py",
+      "status": "PASS",
+      "evidence": [
+        {
+          "kind": "COMMAND",
+          "description": "Cross-module import contract probe",
+          "recorded_by": "integration",
+          "command": "/home/antigravity/rammsec/indian-stock-ai-agent/.venv/bin/python -c 'import importlib, json, sys; mods = ['\"'\"'trader.engineering_qa'\"'\"', '\"'\"'trader.authority.gate'\"'\"', '\"'\"'trader.risk.engine'\"'\"', '\"'\"'trader.audit_sentinel.runner'\"'\"', '\"'\"'trader.autonomous_auditor.config'\"'\"']; loaded = [importlib.import_module(m).__name__ for m in mods]; print(json.dumps({'\"'\"'loaded'\"'\"': loaded}))'",
+          "exit_code": 0,
+          "status": "PASS",
+          "output_sha256": "9e2248459bc84c6d310a766674c13f1d1d33735b690608fdaf111e3a2ac84743",
+          "output_excerpt": "{\"loaded\": [\"trader.engineering_qa\", \"trader.authority.gate\", \"trader.risk.engine\", \"trader.audit_sentinel.runner\", \"trader.autonomous_auditor.config\"]}",
+          "log_path": "artifacts/engineering_qa/logs/2026-12-16T140020Z0000_d0cd1768_Cross_module_import_contract_probe.log",
+          "duration_seconds": 1.71,
+          "metrics": {},
+          "recorded_at": "2026-12-16T14:00:22+00:00"
+        },
+        {
+          "kind": "COMMAND",
+          "description": "Integration pytest suite",
+          "recorded_by": "integration",
+          "command": "/home/antigravity/rammsec/indian-stock-ai-agent/.venv/bin/python -m pytest -q -p no:cacheprovider tests/engineering_qa/test_coordination_specialists_cli.py",
+          "exit_code": 0,
+          "status": "PASS",
+          "output_sha256": "bb43a673aed4e07f54de59c378d9b213979fd834768fd7b1842f7839b16af22e",
+          "output_excerpt": "....                                                                     [100%]\n4 passed in 6.68s",
+          "log_path": "artifacts/engineering_qa/logs/2026-12-16T140022Z0000_176b2646_Integration_pytest_suite.log",
+          "duration_seconds": 7.2,
+          "metrics": {
+            "pytest": {
+              "passed": 4,
+              "failed": 0,
+              "errors": 0,
+              "skipped": 0,
+              "xfailed": 0,
+              "xpassed": 0,
+              "deselected": 0,
+              "parsed": true
+            },
+            "failing_tests": []
+          },
+          "recorded_at": "2026-12-16T14:00:29+00:00"
+        },
+        {
+          "kind": "REVIEW",
+          "description": "Independent AST & defect-smell review across 20 Python file(s)",
+          "recorded_by": "code_review",
+          "command": null,
+          "exit_code": null,
+          "status": "PASS",
+          "output_sha256": null,
+          "output_excerpt": "Reviewed 20 Python file(s): 0 defects found.",
+          "log_path": null,
+          "duration_seconds": null,
+          "metrics": {
+            "files_reviewed": 20,
+            "findings": 0
+          },
+          "recorded_at": "2026-12-16T14:01:29+00:00"
+        },
+        {
+          "kind": "REVIEW",
+          "description": "Independent Cycle 5 subagent audit (3 rounds: Round 1 identified 8 HIGH/7 MEDIUM/3 LOW -> remediated as BEQC-004; Round 2 identified NEW-H1/NEW-L1 -> remediated; Round 3 verified 0 remaining defects -> PASS)",
+          "recorded_by": "code_review",
+          "command": null,
+          "exit_code": null,
+          "status": "PASS",
+          "output_sha256": null,
+          "output_excerpt": "Independent Cycle 5 Code Review & Security Audit Final Verdict: PASS (0 CRITICAL, 0 HIGH, 0 MEDIUM, 0 LOW).",
+          "log_path": null,
+          "duration_seconds": null,
+          "metrics": {},
+          "recorded_at": "2026-12-16T14:01:35+00:00"
+        }
+      ],
+      "verified_by": "code_review"
+    },
+    {
+      "ac_id": "AC-10",
+      "description": "Zero regression in repo-wide AST order-routing security scanner, Audit Sentinel, Autonomous Auditor, and core safety test suites.",
+      "mandatory": true,
+      "verification_method": "scripts/audit_order_routing_security.py + pytest safety regression suite",
+      "status": "PASS",
+      "evidence": [
+        {
+          "kind": "STATIC_ANALYSIS",
+          "description": "Immutability check across 20 protected lab/holdout files",
+          "recorded_by": "regression",
+          "command": null,
+          "exit_code": null,
+          "status": "PASS",
+          "output_sha256": null,
+          "output_excerpt": "CLEAN (0 bytes diff)",
+          "log_path": null,
+          "duration_seconds": null,
+          "metrics": {},
+          "recorded_at": "2026-12-16T14:00:33+00:00"
+        },
+        {
+          "kind": "STATIC_ANALYSIS",
+          "description": "Knowledge-base regression test existence check",
+          "recorded_by": "regression",
+          "command": null,
+          "exit_code": null,
+          "status": "PASS",
+          "output_sha256": null,
+          "output_excerpt": "0 missing regression tests",
+          "log_path": null,
+          "duration_seconds": null,
+          "metrics": {},
+          "recorded_at": "2026-12-16T14:00:33+00:00"
+        },
+        {
+          "kind": "COMMAND",
+          "description": "Regression pytest suite",
+          "recorded_by": "regression",
+          "command": "/home/antigravity/rammsec/indian-stock-ai-agent/.venv/bin/python -m pytest -q -p no:cacheprovider tests/engineering_qa/ tests/intraday/test_authority_and_execution_gate.py tests/intraday/test_risk_engine.py tests/intraday/test_remed01_authority_risk_capital.py tests/intraday/test_remed02_deferred_hardening.py tests/intraday/test_autonomous_qa_remediation.py tests/intraday/test_forward_soak_autonomous_long_only.py tests/intraday/test_audit_security_and_hardening.py",
+          "exit_code": 0,
+          "status": "PASS",
+          "output_sha256": "88428b4ff72d831903192203948d179625bb8aed53084b40d7cda49bd7ffee68",
+          "output_excerpt": "........................................................................ [ 40%]\n........................................................................ [ 80%]\n..................................                                       [100%]\n178 passed in 53.83s",
+          "log_path": "artifacts/engineering_qa/logs/2026-12-16T140033Z0000_356b9a46_Regression_pytest_suite.log",
+          "duration_seconds": 55.88,
+          "metrics": {
+            "pytest": {
+              "passed": 178,
+              "failed": 0,
+              "errors": 0,
+              "skipped": 0,
+              "xfailed": 0,
+              "xpassed": 0,
+              "deselected": 0,
+              "parsed": true
+            },
+            "failing_tests": []
+          },
+          "recorded_at": "2026-12-16T14:01:29+00:00"
+        }
+      ],
+      "verified_by": "regression"
+    },
+    {
+      "ac_id": "AC-11",
+      "description": "Live CLI runtime verification (`safety`, `doctor`, `kb-search`, `kb-gaps`, `scope`, `backup`, `report`) succeeds with inspected outputs and logs.",
+      "mandatory": true,
+      "verification_method": "CLI runtime execution in Cycle 6",
+      "status": "PASS",
+      "evidence": [
+        {
+          "kind": "ARTIFACT",
+          "description": "Knowledge-base JSONL integrity & idempotent reload check",
+          "recorded_by": "reliability",
+          "command": null,
+          "exit_code": null,
+          "status": "PASS",
+          "output_sha256": null,
+          "output_excerpt": "Parsed 46 bug(s) and 3 note(s) with 0 parse errors.",
+          "log_path": null,
+          "duration_seconds": null,
+          "metrics": {
+            "bugs": 46,
+            "notes": 3
+          },
+          "recorded_at": "2026-12-16T14:01:35+00:00"
+        },
+        {
+          "kind": "RUNTIME_OUTPUT",
+          "description": "BEQC CLI safety check",
+          "recorded_by": "reliability",
+          "command": "/home/antigravity/rammsec/indian-stock-ai-agent/.venv/bin/python -m trader.engineering_qa.cli safety --base-ref main",
+          "exit_code": 0,
+          "status": "PASS",
+          "output_sha256": "78209f8aa8463b0c08f18ea62f99ed8fcf4bc9750e46e2f777f3088c8aca287f",
+          "output_excerpt": "{\n  \"ok\": true,\n  \"checks_run\": [\n    \"runtime_environment\",\n    \"static_repository_scan\",\n    \"feature_branch\",\n    \"diff_scan\",\n    \"active_paper_sessions\"\n  ],\n  \"findings\": []\n}",
+          "log_path": "artifacts/engineering_qa/logs/2026-12-16T140135Z0000_d41b0387_BEQC_CLI_safety_check.log",
+          "duration_seconds": 3.44,
+          "metrics": {},
+          "recorded_at": "2026-12-16T14:01:38+00:00"
+        },
+        {
+          "kind": "RUNTIME_OUTPUT",
+          "description": "BEQC CLI doctor check",
+          "recorded_by": "reliability",
+          "command": "/home/antigravity/rammsec/indian-stock-ai-agent/.venv/bin/python -m trader.engineering_qa.cli doctor --base-ref main --approve trader/engineering_qa/ --approve scripts/audit_order_routing_security.py --approve .github/workflows/beqc-engineering-qa.yml",
+          "exit_code": 0,
+          "status": "PASS",
+          "output_sha256": "5ad0fb7e4fd00eb93404978325e54a809520a539adcafaf375b841193d5222b6",
+          "output_excerpt": "      \"status\": \"PASS\",\n      \"summary\": \"Persistence integrity and 0 runtime probe(s) verified.\",\n      \"findings\": [],\n      \"evidence\": [\n        {\n          \"kind\": \"ARTIFACT\",\n          \"description\": \"Knowledge-base JSONL integrity & idempotent reload check\",\n          \"recorded_by\": \"reliability\",\n          \"command\": null,\n          \"exit_code\": null,\n          \"status\": \"PASS\",\n          \"output_sha256\": null,\n          \"output_excerpt\": \"Parsed 46 bug(s) and 3 note(s) with 0 parse errors.\",\n          \"log_path\": null,\n          \"duration_seconds\": null,\n          \"metrics\": {\n            \"bugs\": 46,\n            \"notes\": 3\n          },\n          \"recorded_at\": \"2026-12-16T14:01:45+00:00\"\n        }\n      ]\n    }\n  ]\n}",
+          "log_path": "artifacts/engineering_qa/logs/2026-12-16T140138Z0000_04071dec_BEQC_CLI_doctor_check.log",
+          "duration_seconds": 6.61,
+          "metrics": {},
+          "recorded_at": "2026-12-16T14:01:45+00:00"
+        },
+        {
+          "kind": "RUNTIME_OUTPUT",
+          "description": "BEQC CLI kb-search",
+          "recorded_by": "reliability",
+          "command": "/home/antigravity/rammsec/indian-stock-ai-agent/.venv/bin/python -m trader.engineering_qa.cli kb-search 'late ticks duplicate bar' --limit 3",
+          "exit_code": 0,
+          "status": "PASS",
+          "output_sha256": "35f317777892e683819cdfa19fe6c102bbdfb6104cd8c9dd6b7d15addadeaf07",
+          "output_excerpt": "      \"shared terms: duplicate, late, ticks\"\n    ],\n    \"root_cause\": \"Exact duplicate ticks double-counted volume & tick_count\",\n    \"resolution\": \"Recorded as FIXED in BHARATALPHA_DEFECT_REGISTER.md; coverage: test_d6_01_d6_02_late_tick_drop_and_duplicate_tick_dedup\",\n    \"regression_tests\": [\n      \"test_d6_01_d6_02_late_tick_drop_and_duplicate_tick_dedup\"\n    ],\n    \"failed_fixes\": []\n  },\n  {\n    \"bug_id\": \"BEQC-003\",\n    \"title\": \"KB coverage_gaps falsely flagged wildcard regression test reference test_d6_12_*\",\n    \"status\": \"FIXED\",\n    \"score\": 0.25,\n    \"reasons\": [\n      \"shared terms: bar\"\n    ],\n    \"root_cause\": \"KnowledgeBase.coverage_gaps() performed literal substring matching on wildcard test patterns containing '*'.\",\n    \"resolution\": \"Extracted defined `def test_*` names across tests/ and matched wildcard patterns via fnmatch.fnmatchcase while retaining exact matching for non-wildcard names.\",\n    \"regression_tests\": [\n      \"test_defect_register_import_handles_slash_ids_and_wildcard_tests_beqc_002_beqc_003\"\n    ],\n    \"failed_fixes\": []\n  }\n]",
+          "log_path": "artifacts/engineering_qa/logs/2026-12-16T140145Z0000_52768a33_BEQC_CLI_kb_search.log",
+          "duration_seconds": 0.17,
+          "metrics": {},
+          "recorded_at": "2026-12-16T14:01:45+00:00"
+        },
+        {
+          "kind": "RUNTIME_OUTPUT",
+          "description": "BEQC CLI kb-gaps",
+          "recorded_by": "reliability",
+          "command": "/home/antigravity/rammsec/indian-stock-ai-agent/.venv/bin/python -m trader.engineering_qa.cli kb-gaps",
+          "exit_code": 0,
+          "status": "PASS",
+          "output_sha256": "45b24151a7824580ec6916c9a00509427f2c0518ac532b7c77ed5cd143e4db92",
+          "output_excerpt": "{\n  \"gap_count\": 0,\n  \"bugs\": []\n}",
+          "log_path": "artifacts/engineering_qa/logs/2026-12-16T140145Z0000_fbd3d73b_BEQC_CLI_kb_gaps.log",
+          "duration_seconds": 0.21,
+          "metrics": {},
+          "recorded_at": "2026-12-16T14:01:45+00:00"
+        }
+      ],
+      "verified_by": "reliability"
+    }
+  ],
+  "cycle_summary": {
+    "1": {
+      "title": "Functional testing",
+      "status": "PASS",
+      "attempts": 1
+    },
+    "2": {
+      "title": "Integration testing",
+      "status": "PASS",
+      "attempts": 1
+    },
+    "3": {
+      "title": "Edge-case testing",
+      "status": "PASS",
+      "attempts": 1
+    },
+    "4": {
+      "title": "Regression testing",
+      "status": "PASS",
+      "attempts": 1
+    },
+    "5": {
+      "title": "Independent review",
+      "status": "PASS",
+      "attempts": 1
+    },
+    "6": {
+      "title": "Runtime verification",
+      "status": "PASS",
+      "attempts": 1
+    },
+    "7": {
+      "title": "Final acceptance",
+      "status": "PASS",
+      "attempts": 1
+    }
+  },
+  "related_bugs": [
+    {
+      "bug_id": "BEQC-001",
+      "title": "Unclassified subprocess.run calls in BEQC modules failed AST order-routing security scanner",
+      "symptom": "audit_order_routing_security.py exited 2 with FAIL_UNCLASSIFIED_FINDINGS on trader/engineering_qa/{acceptance,runner,safety}.py, causing 6 Audit Sentinel / Autonomous Auditor tests to fail.",
+      "severity": "P1",
+      "status": "FIXED",
+      "error_signature": "audit_order_routing_security.py exited <n> with FAIL_UNCLASSIFIED_FINDINGS on trader/engineering_qa/{acceptance,runner,safety}.py, causing <n> Audit Sentinel / Autonomous Auditor tests to fail.",
+      "root_cause": "subprocess.run() was called directly in three BEQC modules without centralising subprocess execution or registering the audited module in scripts/audit_order_routing_security.py.",
+      "root_cause_category": "security_integration",
+      "affected_modules": [
+        "trader/engineering_qa/runner.py",
+        "trader/engineering_qa/safety.py",
+        "trader/engineering_qa/acceptance.py",
+        "scripts/audit_order_routing_security.py"
+      ],
+      "resolution": "Centralised all git/command subprocess execution inside trader/engineering_qa/runner.py (allowlisted local commands, shell=False, scrubbed credentials, forced PAPER env) and registered runner.py in LEGITIMATE_SUBPROCESS_FILES.",
+      "regression_tests": [
+        "test_repo_static_scan_and_order_routing_security_scanner_clean_regression_beqc_001"
+      ],
+      "related_bugs": [],
+      "failed_fixes": [],
+      "pattern_tags": [
+        "security-boundary",
+        "subprocess"
+      ],
+      "requirement_ids": [
+        "REQ-0001"
+      ],
+      "commits": [],
+      "source": "beqc",
+      "recorded_by": "commander",
+      "revision": 1,
+      "recorded_at": "2026-12-16T13:40:57+00:00"
+    },
+    {
+      "bug_id": "BEQC-002",
+      "title": "Legacy grouped defect IDs with slashes failed KB import validation mid-stream",
+      "symptom": "ProcessViolationError: invalid bug_id 'JS-004/005' when importing BHARATALPHA_DEFECT_REGISTER.md.",
+      "severity": "P1",
+      "status": "FIXED",
+      "error_signature": "ProcessViolationError: invalid bug_id <str> when importing BHARATALPHA_DEFECT_REGISTER.md.",
+      "root_cause": "parse_defect_register() passed raw slash-separated legacy IDs (JS-004/005, PY-08/09/10) directly to BugRecord without path-safe sanitization, and import_defect_register() wrote records before pre-validating the batch.",
+      "root_cause_category": "input_validation",
+      "affected_modules": [
+        "trader/engineering_qa/knowledge_base.py"
+      ],
+      "resolution": "Sanitized grouped legacy IDs in parse_defect_register() (replacing non-safe chars with '_'), prevented non-test .py filenames in coverage notes from being misclassified as test files, and added pre-write validation across the full batch in import_defect_register().",
+      "regression_tests": [
+        "test_defect_register_import_handles_slash_ids_and_wildcard_tests_beqc_002_beqc_003"
+      ],
+      "related_bugs": [],
+      "failed_fixes": [],
+      "pattern_tags": [
+        "input-validation",
+        "knowledge-base"
+      ],
+      "requirement_ids": [
+        "REQ-0001"
+      ],
+      "commits": [],
+      "source": "beqc",
+      "recorded_by": "commander",
+      "revision": 1,
+      "recorded_at": "2026-12-16T13:40:57+00:00"
+    },
+    {
+      "bug_id": "BEQC-003",
+      "title": "KB coverage_gaps falsely flagged wildcard regression test reference test_d6_12_*",
+      "symptom": "beqc kb-gaps returned gap_count=1 for D6-10 even though test_d6_12_nse_final_1515_to_1530_bar_clamp_and_session_close_bound exists.",
+      "severity": "P2",
+      "status": "FIXED",
+      "error_signature": "beqc kb-gaps returned gap_count=<n> for D6-<n> even though test_d6_12_nse_final_1515_to_1530_bar_clamp_and_session_close_bound exists.",
+      "root_cause": "KnowledgeBase.coverage_gaps() performed literal substring matching on wildcard test patterns containing '*'.",
+      "root_cause_category": "matching_logic",
+      "affected_modules": [
+        "trader/engineering_qa/knowledge_base.py"
+      ],
+      "resolution": "Extracted defined `def test_*` names across tests/ and matched wildcard patterns via fnmatch.fnmatchcase while retaining exact matching for non-wildcard names.",
+      "regression_tests": [
+        "test_defect_register_import_handles_slash_ids_and_wildcard_tests_beqc_002_beqc_003"
+      ],
+      "related_bugs": [],
+      "failed_fixes": [],
+      "pattern_tags": [
+        "knowledge-base",
+        "regression-coverage"
+      ],
+      "requirement_ids": [
+        "REQ-0001"
+      ],
+      "commits": [],
+      "source": "beqc",
+      "recorded_by": "commander",
+      "revision": 1,
+      "recorded_at": "2026-12-16T13:40:57+00:00"
+    },
+    {
+      "bug_id": "BEQC-004",
+      "title": "Cycle 5 independent audit hardening across safety, scope, runner, verification, specialists, CI & CLI",
+      "symptom": "Independent Cycle 5 review identified 8 HIGH (H1-H8), 7 MEDIUM (M1-M7), and 3 LOW fail-open/security edge cases in BEQC's enforcement layer.",
+      "severity": "P1",
+      "status": "FIXED",
+      "error_signature": "Independent Cycle <n> review identified <n> HIGH (H1-H8), <n> MEDIUM (M1-M7), and <n> LOW fail-open/security edge cases in BEQC's enforcement layer.",
+      "root_cause": "Initial BEQC enforcement had narrow regex/AST/path checks (empty READ_ONLY_MODE truthy, broad approval prefixes, working-tree diff omission in doctor/CodeReviewAgent, single-line except: pass, unvalidated req_id paths in LedgerStore/write_report, and CI immutability check comparing only working tree).",
+      "root_cause_category": "security_hardening",
+      "affected_modules": [
+        "trader/engineering_qa/safety.py",
+        "trader/engineering_qa/scope.py",
+        "trader/engineering_qa/runner.py",
+        "trader/engineering_qa/requirements.py",
+        "trader/engineering_qa/verification.py",
+        "trader/engineering_qa/acceptance.py",
+        "trader/engineering_qa/coordination.py",
+        "trader/engineering_qa/knowledge_base.py",
+        "trader/engineering_qa/incidents.py",
+        "trader/engineering_qa/specialists.py",
+        "trader/engineering_qa/cli.py",
+        ".github/workflows/beqc-engineering-qa.yml"
+      ],
+      "resolution": "Hardened all 18 findings across safety, scope, runner, requirements, verification, acceptance, coordination, KB, incidents, specialists, CLI, and CI workflow.",
+      "regression_tests": [
+        "test_h2_empty_read_only_mode_fails_closed",
+        "test_h3_runner_blocks_protected_branches_secret_extra_env_and_git_push",
+        "test_h4_safety_conflict_detection_not_bypassed_by_no_or_without",
+        "test_h5_h6_diff_scan_multiline_except_yaml_and_extended_ast_scan",
+        "test_h7_scope_hardening_approvals_cycle006_runner_and_yaml_secrets",
+        "test_h8_security_agent_review_evidence_integrates_with_cycle5_ledger",
+        "test_m1_m2_m3_m4_m5_m7_path_traversal_backup_ledger_acceptance_and_incidents"
+      ],
+      "related_bugs": [],
+      "failed_fixes": [],
+      "pattern_tags": [
+        "security-boundary",
+        "fail-closed",
+        "cycle-5-review"
+      ],
+      "requirement_ids": [
+        "REQ-0001"
+      ],
+      "commits": [],
+      "source": "beqc",
+      "recorded_by": "commander",
+      "revision": 1,
+      "recorded_at": "2026-12-16T13:52:37+00:00"
+    }
+  ]
+}
