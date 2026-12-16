@@ -1,14 +1,14 @@
 {
   "schema_version": "bharatalpha_soak_status_v1",
-  "updated_at_ist": "2026-12-16T09:59:24.987082+05:30",
-  "updated_at_local": "2026-12-16T15:29:24.988470+11:00",
+  "updated_at_ist": "2026-12-16T10:29:33.615710+05:30",
+  "updated_at_local": "2026-12-16T15:59:33.615933+11:00",
   "started_at_ist": "2026-12-16T08:58:54.838861+05:30",
   "host": "DESKTOP-SUDH6GV",
   "os": "Windows 11",
   "job_name": "BharatAlpha-ForwardPaperSoak-LongOnly",
   "session_date": "2026-12-16",
   "phase": "RUNNING",
-  "heartbeat_seq": 1,
+  "heartbeat_seq": 2,
   "trading_mode": "PAPER",
   "live_orders_enabled": false,
   "live_trading_enabled": false,
@@ -40,9 +40,9 @@
     "live_state_present": true,
     "telemetry_fresh": true,
     "fresh_ticks_received": true,
-    "ticks_accepted": 4248,
-    "bars_1m_evaluated": 104,
-    "actual_paper_entries": 1,
+    "ticks_accepted": 9656,
+    "bars_1m_evaluated": 250,
+    "actual_paper_entries": 5,
     "checkpoint_stage": "AUTONOMOUS_ALLOW_LONG",
     "ml_model_status": "LOADED_FILE_VERIFIED",
     "ml_model_path": "models\\setup_scorer_1m.json",
@@ -50,8 +50,8 @@
     "shadow_ai_summary": {
       "agents": {
         "candle_timing_agent": {
-          "invocations": 96,
-          "successes": 96,
+          "invocations": 188,
+          "successes": 188,
           "errors": 0,
           "instruments": [
             "BIRLACABLE",
@@ -60,7 +60,7 @@
             "TATAELXSI",
             "TCS"
           ],
-          "last_ist": "2026-12-16T09:59:00+05:30",
+          "last_ist": "2026-12-16T10:29:00+05:30",
           "status": "ACTIVE"
         },
         "research_agent": {
@@ -72,8 +72,8 @@
           "status": "ACTIVE"
         },
         "technical_agent": {
-          "invocations": 9,
-          "successes": 9,
+          "invocations": 28,
+          "successes": 28,
           "errors": 0,
           "instruments": [
             "BIRLACABLE",
@@ -82,12 +82,12 @@
             "TATAELXSI",
             "TCS"
           ],
-          "last_ist": "2026-12-16T09:55:00+05:30",
+          "last_ist": "2026-12-16T10:25:00+05:30",
           "status": "ACTIVE"
         },
         "microstructure_agent": {
-          "invocations": 9,
-          "successes": 9,
+          "invocations": 28,
+          "successes": 28,
           "errors": 0,
           "instruments": [
             "BIRLACABLE",
@@ -96,12 +96,12 @@
             "TATAELXSI",
             "TCS"
           ],
-          "last_ist": "2026-12-16T09:55:00+05:30",
+          "last_ist": "2026-12-16T10:25:00+05:30",
           "status": "ACTIVE"
         },
         "bull_agent": {
-          "invocations": 9,
-          "successes": 9,
+          "invocations": 28,
+          "successes": 28,
           "errors": 0,
           "instruments": [
             "BIRLACABLE",
@@ -110,12 +110,12 @@
             "TATAELXSI",
             "TCS"
           ],
-          "last_ist": "2026-12-16T09:55:00+05:30",
+          "last_ist": "2026-12-16T10:25:00+05:30",
           "status": "ACTIVE"
         },
         "bear_agent": {
-          "invocations": 9,
-          "successes": 9,
+          "invocations": 28,
+          "successes": 28,
           "errors": 0,
           "instruments": [
             "BIRLACABLE",
@@ -124,12 +124,12 @@
             "TATAELXSI",
             "TCS"
           ],
-          "last_ist": "2026-12-16T09:55:00+05:30",
+          "last_ist": "2026-12-16T10:25:00+05:30",
           "status": "ACTIVE"
         },
         "central_directional_agent": {
-          "invocations": 9,
-          "successes": 9,
+          "invocations": 28,
+          "successes": 28,
           "errors": 0,
           "instruments": [
             "BIRLACABLE",
@@ -138,12 +138,12 @@
             "TATAELXSI",
             "TCS"
           ],
-          "last_ist": "2026-12-16T09:55:00+05:30",
+          "last_ist": "2026-12-16T10:25:00+05:30",
           "status": "ACTIVE"
         },
         "central_market_council": {
-          "invocations": 9,
-          "successes": 9,
+          "invocations": 28,
+          "successes": 28,
           "errors": 0,
           "instruments": [
             "BIRLACABLE",
@@ -152,38 +152,40 @@
             "TATAELXSI",
             "TCS"
           ],
-          "last_ist": "2026-12-16T09:55:00+05:30",
+          "last_ist": "2026-12-16T10:25:00+05:30",
           "status": "ACTIVE"
         },
         "setup_scorer_1m": {
-          "invocations": 5,
-          "successes": 5,
+          "invocations": 97,
+          "successes": 97,
           "errors": 0,
           "instruments": [
             "BIRLACABLE",
             "ITC",
-            "RELIANCE"
+            "RELIANCE",
+            "TATAELXSI",
+            "TCS"
           ],
-          "last_ist": "2026-12-16T09:59:00+05:30",
+          "last_ist": "2026-12-16T10:29:00+05:30",
           "status": "ACTIVE"
         }
       },
       "latest_council": {
         "BIRLACABLE": {
-          "central": "BEARISH",
+          "central": "BULLISH",
           "posture": "NEUTRAL",
           "bull": null,
           "bear": null,
           "disagrees": true,
-          "ts_ist": "2026-12-16T09:55:00+05:30"
+          "ts_ist": "2026-12-16T10:25:00+05:30"
         },
         "ITC": {
-          "central": "NEUTRAL",
+          "central": "BULLISH",
           "posture": "NEUTRAL",
           "bull": null,
           "bear": null,
-          "disagrees": false,
-          "ts_ist": "2026-12-16T09:50:00+05:30"
+          "disagrees": true,
+          "ts_ist": "2026-12-16T10:25:00+05:30"
         },
         "RELIANCE": {
           "central": "BEARISH",
@@ -191,26 +193,26 @@
           "bull": null,
           "bear": null,
           "disagrees": true,
-          "ts_ist": "2026-12-16T09:55:00+05:30"
+          "ts_ist": "2026-12-16T10:25:00+05:30"
         },
         "TATAELXSI": {
-          "central": "BEARISH",
+          "central": "BULLISH",
           "posture": "NEUTRAL",
           "bull": null,
           "bear": null,
           "disagrees": true,
-          "ts_ist": "2026-12-16T09:55:00+05:30"
+          "ts_ist": "2026-12-16T10:25:00+05:30"
         },
         "TCS": {
-          "central": "BEARISH",
+          "central": "BULLISH",
           "posture": "NEUTRAL",
           "bull": null,
           "bear": null,
           "disagrees": true,
-          "ts_ist": "2026-12-16T09:55:00+05:30"
+          "ts_ist": "2026-12-16T10:20:00+05:30"
         }
       },
-      "disagreements": 8
+      "disagreements": 26
     },
     "ops_supervisor_summary": {
       "operating_mode": "NORMAL",
@@ -219,14 +221,14 @@
       "latest_inactivity_classification": null,
       "counterfactual_count": 0
     },
-    "exploration_agent_status": "ACTIVE (executed=3/5)",
+    "exploration_agent_status": "ACTIVE (executed=7/9)",
     "exploration_agent_summary": {
       "agent_version": "paper-exploration-agent-v1",
       "enabled": true,
       "status": "ACTIVE",
-      "invocations": 93,
-      "proposals_made": 5,
-      "proposals_executed": 3,
+      "invocations": 168,
+      "proposals_made": 9,
+      "proposals_executed": 7,
       "proposals_rejected": 2,
       "max_entries_per_day": 10,
       "max_entries_per_symbol": 2,
@@ -236,58 +238,11 @@
       "rr_target": 1.8,
       "inactivity_relax_minutes": 15.0,
       "proposals_by_strategy": {
-        "CANDLE_COUNCIL_CONFLUENCE": 3,
-        "LIQUIDITY_SWEEP_OR_FVG": 2
+        "CANDLE_COUNCIL_CONFLUENCE": 6,
+        "LIQUIDITY_SWEEP_OR_FVG": 2,
+        "SUPERTREND_MTF_MOMENTUM": 1
       },
       "latest_proposals": [
-        {
-          "symbol": "ITC",
-          "side": "BUY",
-          "strategy_tag": "CANDLE_COUNCIL_CONFLUENCE",
-          "confidence": 0.72,
-          "executed": true,
-          "quantity": 12,
-          "entry_price": 299.3,
-          "ml_win_prob": null,
-          "rejection_reason": null,
-          "ts_ist": "2026-12-16T09:54:00+05:30"
-        },
-        {
-          "symbol": "TATAELXSI",
-          "side": "BUY",
-          "strategy_tag": "LIQUIDITY_SWEEP_OR_FVG",
-          "confidence": 0.64,
-          "executed": false,
-          "quantity": 0,
-          "entry_price": null,
-          "ml_win_prob": null,
-          "rejection_reason": "PRE_GATE_REJECTED",
-          "ts_ist": "2026-12-16T09:54:00+05:30"
-        },
-        {
-          "symbol": "TATAELXSI",
-          "side": "BUY",
-          "strategy_tag": "LIQUIDITY_SWEEP_OR_FVG",
-          "confidence": 0.64,
-          "executed": false,
-          "quantity": 0,
-          "entry_price": null,
-          "ml_win_prob": null,
-          "rejection_reason": "PRE_GATE_REJECTED",
-          "ts_ist": "2026-12-16T09:55:00+05:30"
-        },
-        {
-          "symbol": "TATAELXSI",
-          "side": "BUY",
-          "strategy_tag": "CANDLE_COUNCIL_CONFLUENCE",
-          "confidence": 0.72,
-          "executed": true,
-          "quantity": 1,
-          "entry_price": 3693.4,
-          "ml_win_prob": null,
-          "rejection_reason": null,
-          "ts_ist": "2026-12-16T09:56:00+05:30"
-        },
         {
           "symbol": "TCS",
           "side": "BUY",
@@ -299,18 +254,66 @@
           "ml_win_prob": null,
           "rejection_reason": null,
           "ts_ist": "2026-12-16T09:56:00+05:30"
+        },
+        {
+          "symbol": "ITC",
+          "side": "BUY",
+          "strategy_tag": "CANDLE_COUNCIL_CONFLUENCE",
+          "confidence": 0.72,
+          "executed": true,
+          "quantity": 12,
+          "entry_price": 299.25,
+          "ml_win_prob": 0.1972,
+          "rejection_reason": null,
+          "ts_ist": "2026-12-16T10:01:00+05:30"
+        },
+        {
+          "symbol": "RELIANCE",
+          "side": "BUY",
+          "strategy_tag": "CANDLE_COUNCIL_CONFLUENCE",
+          "confidence": 0.72,
+          "executed": true,
+          "quantity": 2,
+          "entry_price": 1262.1,
+          "ml_win_prob": 0.1798,
+          "rejection_reason": null,
+          "ts_ist": "2026-12-16T10:04:00+05:30"
+        },
+        {
+          "symbol": "TCS",
+          "side": "BUY",
+          "strategy_tag": "SUPERTREND_MTF_MOMENTUM",
+          "confidence": 0.66,
+          "executed": true,
+          "quantity": 1,
+          "entry_price": 2597.0,
+          "ml_win_prob": 0.1953,
+          "rejection_reason": null,
+          "ts_ist": "2026-12-16T10:22:00+05:30"
+        },
+        {
+          "symbol": "TATAELXSI",
+          "side": "BUY",
+          "strategy_tag": "CANDLE_COUNCIL_CONFLUENCE",
+          "confidence": 0.72,
+          "executed": true,
+          "quantity": 1,
+          "entry_price": 3717.4,
+          "ml_win_prob": 0.2228,
+          "rejection_reason": null,
+          "ts_ist": "2026-12-16T10:25:00+05:30"
         }
       ],
-      "last_eval_ist": "2026-12-16T09:59:00+05:30"
+      "last_eval_ist": "2026-12-16T10:29:00+05:30"
     },
     "post_session_learning_status": "COMPLETED"
   },
   "preflight": null,
   "session_artifacts": {
     "exists": true,
-    "file_count": 18,
+    "file_count": 20,
     "parquet_files": 0,
-    "latest_mtime_ist": "2026-12-16T09:59:00.655471+05:30"
+    "latest_mtime_ist": "2026-12-16T10:29:00.618401+05:30"
   },
   "live_paper_state": null,
   "post_eval_summary": {
