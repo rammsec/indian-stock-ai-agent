@@ -46,11 +46,15 @@ def _cmd_safety(args: argparse.Namespace) -> int:
 
 
 def _cmd_scope(args: argparse.Namespace) -> int:
-    decision = evaluate_change_set(
-        args.paths,
-        Path(args.repo_root),
-        approved_prefixes=args.approve or (),
-    )
+    if args.approve:
+        _print_json(
+            {
+                "allowed": False,
+                "error": "unauthenticated CLI --approve bypass disabled; provide a verified ApprovalRecord via trader.engineering_qa.approvals",
+            }
+        )
+        return 2
+    decision = evaluate_change_set(args.paths, Path(args.repo_root))
     _print_json(decision.to_dict())
     return 0 if decision.allowed else 2
 

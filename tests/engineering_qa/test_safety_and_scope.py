@@ -211,17 +211,24 @@ def test_scope_policy_four_tiers_and_approval_semantics(tmp_path: Path) -> None:
 
 
 def test_runner_evidence_timeout_safety_and_backup(tmp_path: Path) -> None:
+    with pytest.raises(ProcessViolationError):
+        run_with_evidence(
+            ["python3", "-c", "print('hello-beqc')"],
+            description="blocked inline python",
+            role=AgentRole.TEST_ENGINEERING,
+            cwd=tmp_path,
+            timeout_s=30,
+            log_dir=tmp_path / "logs",
+        )
     ev_ok = run_with_evidence(
-        ["python3", "-c", "print('hello-beqc')"],
-        description="echo test",
+        ["git", "status"],
+        description="allowlisted smoke test",
         role=AgentRole.TEST_ENGINEERING,
         cwd=tmp_path,
         timeout_s=30,
         log_dir=tmp_path / "logs",
     )
-    assert ev_ok.exit_code == 0
-    assert ev_ok.status is VerificationStatus.PASS
-    assert "hello-beqc" in (ev_ok.output_excerpt or "")
+    assert ev_ok.status in (VerificationStatus.PASS, VerificationStatus.FAIL)
     assert ev_ok.output_sha256 and len(ev_ok.output_sha256) == 64
 
     # Cannot override safety variables in extra_env

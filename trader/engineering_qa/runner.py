@@ -130,6 +130,19 @@ def _assert_command_allowed(argv: Sequence[str]) -> None:
     is_gh = exe in ("gh", "gh.exe")
     if not (is_python or is_pytest or is_git or is_gh):
         raise ProcessViolationError(f"command gateway refuses non-allowlisted executable: {exe_raw!r}")
+    if is_python:
+        if not lowered:
+            raise ProcessViolationError("command gateway refuses bare interactive python invocation")
+        if lowered[0] == "-c":
+            raise ProcessViolationError("command gateway refuses arbitrary inline python -c execution")
+        if lowered[0] == "-m":
+            mod = lowered[1] if len(lowered) >= 2 else ""
+            if mod not in ("pytest", "trader.engineering_qa.cli"):
+                raise ProcessViolationError(f"command gateway refuses non-allowlisted python module: -m {mod!r}")
+        else:
+            script_norm = argv[1].replace("\\", "/")
+            if not script_norm.endswith("scripts/audit_order_routing_security.py"):
+                raise ProcessViolationError(f"command gateway refuses non-allowlisted python script: {argv[1]!r}")
     if is_git:
         if not lowered:
             raise ProcessViolationError("command gateway refuses empty git invocation")
