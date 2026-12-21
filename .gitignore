@@ -19,4 +19,5 @@ data/forward_soak/
 artifacts/audit_sentinel/
 artifacts/autonomous_auditor/
 artifacts/autonomous_auditor_security/
+artifacts/engineering_qa/
 .env

@@ -1,0 +1,26 @@
+{
+  "schema_version": "beqc_security_risk_register_v1",
+  "risks": [
+    {
+      "id": "SR-001",
+      "severity": "MEDIUM",
+      "status": "DOCUMENTED_MITIGATION",
+      "title": "Python-level command gateway cannot provide full OS sandbox isolation",
+      "mitigation": "Explicit executable allowlist, per-executable argument policies, shell=False, secret-scrubbed env, and cwd containment in runner.py; full isolation requires container/OS ACLs."
+    },
+    {
+      "id": "SR-002",
+      "severity": "MEDIUM",
+      "status": "OPEN_HUMAN_KEY_REQUIRED",
+      "title": "Human approval authentication requires an external key outside agent write access",
+      "mitigation": "approvals.py verifies bound HMAC-SHA256 signatures and fails closed if key/signature/expiry/scope/branch/commit is missing or invalid."
+    },
+    {
+      "id": "SR-003",
+      "severity": "LOW",
+      "status": "DOCUMENTED_LIMITATION",
+      "title": "Windows ACL / low-privilege user / reparse-point checks not runnable on Linux VM",
+      "mitigation": "Cross-platform string-level rejection of Windows drive-letter, UNC, and null-byte escapes in scope.py; Windows host-level ACL verification documented as future host task."
+    }
+  ]
+}
