@@ -109,10 +109,13 @@ def verify_approval(
     branch: str,
     baseline_commit: str,
     now_utc: datetime | None = None,
+    used_approval_ids: Iterable[str] = (),
 ) -> tuple[bool, str]:
     """Verify an :class:`ApprovalRecord` fail-closed. Returns ``(ok, reason)``."""
     if not signing_key:
         return False, "no external human signing key provisioned (fail-closed)"
+    if record.approval_id in set(used_approval_ids):
+        return False, f"replayed approval_id rejected: {record.approval_id!r}"
     ident = record.human_identity.strip().lower()
     if ident in _DISALLOWED_IDENTITIES or any(tok in ident for tok in ("beqc-", "agent-", "bot-")):
         return False, f"disallowed non-human or self-asserted identity: {record.human_identity!r}"

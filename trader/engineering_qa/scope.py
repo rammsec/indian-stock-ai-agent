@@ -124,6 +124,11 @@ class PathClassification:
         return {"path": self.path, "tier": self.tier.value, "reason": self.reason}
 
 
+_WINDOWS_RESERVED_NAMES: Final[frozenset[str]] = frozenset(
+    {"con", "prn", "aux", "nul"} | {f"com{i}" for i in range(1, 10)} | {f"lpt{i}" for i in range(1, 10)}
+)
+
+
 def normalise_repo_path(candidate: str | Path, repo_root: Path) -> str | None:
     """Return a canonical repo-relative POSIX path, or ``None`` if it escapes the repository."""
     raw_orig = str(candidate)
@@ -132,9 +137,14 @@ def normalise_repo_path(candidate: str | Path, repo_root: Path) -> str | None:
     raw = raw_orig.strip().replace("\\", "/")
     if not raw:
         return None
-    # Reject Windows UNC paths (\\server\share or //server/share) and drive-letter paths (C:/...) cross-platform
+    # Reject Windows UNC paths (\\server\share or //server/share), device paths, and drive-letter paths (C:/...)
     if raw.startswith("//") or (len(raw) >= 2 and raw[0].isalpha() and raw[1] == ":"):
         return None
+    # Reject Windows reserved device names on any path segment (e.g. CON, NUL, AUX, COM1, LPT1.txt)
+    for seg in raw.split("/"):
+        stem = seg.split(".", 1)[0].strip().casefold()
+        if stem in _WINDOWS_RESERVED_NAMES:
+            return None
     root = repo_root.resolve()
     p = Path(raw)
     if not p.is_absolute():

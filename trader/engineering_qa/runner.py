@@ -11,10 +11,13 @@
 from __future__ import annotations
 
 import hashlib
+import json
 import re
 import shlex
+import shutil
 import subprocess
 import tarfile
+import tempfile
 import time
 import uuid
 from dataclasses import dataclass
@@ -28,6 +31,7 @@ from .scope import classify_path
 ARTIFACT_ROOT: Final[Path] = REPO_ROOT / "artifacts" / "engineering_qa"
 DEFAULT_TIMEOUT_S: Final[int] = 300
 MAX_TIMEOUT_S: Final[int] = 1800
+MAX_OUTPUT_CHARS: Final[int] = 512_000
 EXCERPT_LINES: Final[int] = 25
 
 _SAFETY_ENV_KEYS_UPPER: Final[frozenset[str]] = frozenset(
@@ -147,6 +151,71 @@ def _assert_command_allowed(argv: Sequence[str]) -> None:
             raise ProcessViolationError(f"command gateway refuses non-read-only gh command: gh {' '.join(lowered[:2])}")
 
 
+def _assert_cwd_allowed(cwd: Path) -> Path:
+    resolved = cwd.resolve()
+    repo_resolved = REPO_ROOT.resolve()
+    tmp_resolved = Path(tempfile.gettempdir()).resolve()
+    if resolved.is_relative_to(repo_resolved) or resolved.is_relative_to(tmp_resolved):
+        return resolved
+    raise ProcessViolationError(f"command gateway refuses cwd outside repository/tmp sandbox: {cwd}")
+
+
+def _resolve_executable(exe_raw: str) -> str:
+    resolved = shutil.which(exe_raw) or (exe_raw if Path(exe_raw).is_file() else "")
+    if resolved:
+        rp = Path(resolved).resolve()
+        if rp.is_relative_to(REPO_ROOT.resolve()) and not str(rp).startswith(str((REPO_ROOT / ".venv").resolve())):
+            raise ProcessViolationError(f"command gateway refuses executable inside writable repo root: {rp}")
+        return str(rp)
+    return exe_raw
+
+
+def _append_command_audit(
+    audit_path: Path,
+    *,
+    command_id: str,
+    role: str,
+    executable: str,
+    args: list[str],
+    cwd: str,
+    decision: str,
+    started_at: str,
+    ended_at: str,
+    exit_code: int | None,
+    timed_out: bool,
+    output_sha256: str | None,
+    log_path: str | None,
+) -> None:
+    audit_path.parent.mkdir(parents=True, exist_ok=True)
+    prev_hash = "0" * 64
+    if audit_path.exists():
+        lines = [ln for ln in audit_path.read_text(encoding="utf-8").splitlines() if ln.strip()]
+        if lines:
+            try:
+                prev_hash = str(json.loads(lines[-1]).get("entry_hash", prev_hash))
+            except json.JSONDecodeError:
+                prev_hash = "CORRUPT"
+    entry: dict[str, object] = {
+        "command_id": command_id,
+        "role": role,
+        "executable": executable,
+        "args": [redact_secrets(a) for a in args],
+        "cwd": cwd,
+        "decision": decision,
+        "started_at": started_at,
+        "ended_at": ended_at,
+        "exit_code": exit_code,
+        "timed_out": timed_out,
+        "output_sha256": output_sha256,
+        "log_path": log_path,
+        "prev_hash": prev_hash,
+    }
+    canonical = json.dumps(entry, sort_keys=True, separators=(",", ":")).encode("utf-8")
+    entry["entry_hash"] = hashlib.sha256(canonical).hexdigest()
+    with audit_path.open("a", encoding="utf-8") as fh:
+        fh.write(json.dumps(entry, sort_keys=True) + "\n")
+
+
 def run_with_evidence(
     argv: Sequence[str],
     *,
@@ -162,7 +231,32 @@ def run_with_evidence(
         raise ProcessViolationError("argv must be a non-empty sequence of strings")
     if not (1 <= timeout_s <= MAX_TIMEOUT_S):
         raise ProcessViolationError(f"timeout must be between 1 and {MAX_TIMEOUT_S}s")
-    _assert_command_allowed(argv)
+    command_id = uuid.uuid4().hex[:12]
+    started_at = utc_now_iso()
+    audit_path = (log_dir or (ARTIFACT_ROOT / "logs")).parent / "command_audit.jsonl"
+    try:
+        _assert_command_allowed(argv)
+        safe_cwd = _assert_cwd_allowed(cwd)
+        exe_resolved = _resolve_executable(argv[0])
+    except ProcessViolationError:
+        _append_command_audit(
+            audit_path,
+            command_id=command_id,
+            role=role.value,
+            executable=argv[0],
+            args=list(argv[1:]),
+            cwd=str(cwd),
+            decision="BLOCKED",
+            started_at=started_at,
+            ended_at=utc_now_iso(),
+            exit_code=None,
+            timed_out=False,
+            output_sha256=None,
+            log_path=None,
+        )
+        raise
+    cwd = safe_cwd
+    _ = exe_resolved
     env = safe_child_environment()
     if extra_env:
         unsafe = [k for k in extra_env if k.upper() in _SAFETY_ENV_KEYS_UPPER]
@@ -199,6 +293,8 @@ def run_with_evidence(
         status = VerificationStatus.FAIL
     duration = round(time.monotonic() - started, 2)
     output = redact_secrets(output)
+    if len(output) > MAX_OUTPUT_CHARS:
+        output = output[:MAX_OUTPUT_CHARS] + "\n--- OUTPUT TRUNCATED BY BEQC GATEWAY ---\n"
     header = f"$ {cmd_str}\n# cwd={cwd}\n# started={stamp} duration={duration}s exit={exit_code} status={status.value}\n"
     log_path.write_text(header + output, encoding="utf-8")
     digest = hashlib.sha256(output.encode("utf-8", "replace")).hexdigest()
@@ -212,6 +308,21 @@ def run_with_evidence(
         rel_log = log_path.relative_to(REPO_ROOT).as_posix()
     except ValueError:
         rel_log = str(log_path)
+    _append_command_audit(
+        audit_path,
+        command_id=command_id,
+        role=role.value,
+        executable=exe_resolved,
+        args=list(argv[1:]),
+        cwd=str(cwd),
+        decision="ALLOWED",
+        started_at=started_at,
+        ended_at=utc_now_iso(),
+        exit_code=exit_code,
+        timed_out=status is VerificationStatus.TIMEOUT,
+        output_sha256=digest,
+        log_path=rel_log,
+    )
     return Evidence(
         kind=kind,
         description=description,
