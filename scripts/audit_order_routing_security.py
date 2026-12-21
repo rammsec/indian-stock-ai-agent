@@ -74,6 +74,7 @@ LEGITIMATE_SUBPROCESS_FILES = frozenset(
         "trader/autonomous_auditor/github_integration.py",  # Audited: strict allowlisted read-only git/gh inspection only
         "trader/autonomous_auditor/independent_verifier.py",  # Audited: invokes local pytest verification only
         "trader/autonomous_auditor/remediation.py",  # Audited: isolated git worktree / diff / apply inside vetted scope only
+        "trader/engineering_qa/runner.py",  # Audited: bounded local pytest/replay/allowlisted git runner with scrubbed env & PAPER safety invariants
     }
 )
 
@@ -148,6 +149,7 @@ def scan_repository(repo_root: Path = ROOT) -> dict[str, Any]:
             # Skip self-definition file (constants in safety.py and this scanner)
             is_safety_or_scanner = rel_path in (
                 "trader/data/upstox/safety.py",
+                "trader/engineering_qa/safety.py",
                 "scripts/audit_order_routing_security.py",
             )
 
