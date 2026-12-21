@@ -269,7 +269,7 @@ def run_with_evidence(
         )
         raise
     cwd = safe_cwd
-    _ = exe_resolved
+    exec_argv = [exe_resolved, *argv[1:]]
     env = safe_child_environment()
     if extra_env:
         unsafe = [k for k in extra_env if k.upper() in _SAFETY_ENV_KEYS_UPPER]
@@ -284,12 +284,12 @@ def run_with_evidence(
     stamp = utc_now_iso().replace(":", "").replace("+", "Z")
     slug = re.sub(r"[^A-Za-z0-9]+", "_", description)[:48].strip("_") or "cmd"
     log_path = log_dir / f"{stamp}_{uuid.uuid4().hex[:8]}_{slug}.log"
-    cmd_str = shlex.join(argv)
+    cmd_str = shlex.join(exec_argv)
     started = time.monotonic()
     status: VerificationStatus
     try:
         proc = subprocess.run(
-            list(argv), cwd=cwd, env=env, capture_output=True, text=True, timeout=timeout_s, check=False
+            exec_argv, cwd=cwd, env=env, capture_output=True, text=True, timeout=timeout_s, check=False
         )
         output = (proc.stdout or "") + ("\n--- stderr ---\n" + proc.stderr if proc.stderr else "")
         exit_code: int | None = proc.returncode

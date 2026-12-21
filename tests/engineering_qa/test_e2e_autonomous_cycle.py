@@ -229,6 +229,35 @@ def test_e2e_synthetic_autonomous_engineering_cycle(tmp_path: Path) -> None:
     )
     ledger_store.save(ledger)
 
+    # Missing semantic review must block acceptance
+    blocked_status, blocked_reasons = compute_final_status(
+        AcceptanceInputs(
+            requirement=req,
+            ledger=ledger,
+            safety=SafetyReport(checks_run=["runtime_environment", "static_repository_scan", "feature_branch"]),
+            implementation_summary="Missing review synthetic run",
+            repo_root=tmp_path,
+        ),
+    )
+    assert blocked_status.value == "BLOCKED", blocked_reasons
+
+    # With valid independent semantic review bound to exact commit & diff, acceptance passes
+    from trader.engineering_qa.semantic_review import (
+        REQUIRED_REVIEW_DIMENSIONS,
+        SemanticReviewRecord,
+        compute_diff_hash,
+    )
+
+    diff_text = "--- a/helper.py\n+++ b/helper.py\n+def f(xs):\n+    return [] if not xs else xs\n"
+    review = SemanticReviewRecord(
+        req_id=req.req_id,
+        commit_sha="8e51fa8",
+        diff_hash=compute_diff_hash(diff_text),
+        reviewer_id="beqc-code-review",
+        implementer_id="beqc-dev",
+        dimensions_checked=REQUIRED_REVIEW_DIMENSIONS,
+        verdict="PASS",
+    )
     final_status, reasons = compute_final_status(
         AcceptanceInputs(
             requirement=req,
@@ -236,6 +265,9 @@ def test_e2e_synthetic_autonomous_engineering_cycle(tmp_path: Path) -> None:
             safety=SafetyReport(checks_run=["runtime_environment", "static_repository_scan", "feature_branch"]),
             implementation_summary="Completed synthetic E2E autonomous engineering cycle",
             repo_root=tmp_path,
+            git_commit="8e51fa8",
+            semantic_review=review,
+            current_diff_text=diff_text,
         ),
     )
     assert final_status.value == "PASS", reasons

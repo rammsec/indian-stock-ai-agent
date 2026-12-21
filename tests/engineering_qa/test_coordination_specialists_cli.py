@@ -134,13 +134,13 @@ def test_strategy_commander_coordination_gates_conflicts_scope_and_readiness(tmp
     assert r_ok.status is ReadinessStatus.NOT_READY
     assert r_ok.required_test_suites  # mandatory safety regression required
 
-    # 5. Once fully verified, evaluate_readiness reports READY
+    # 5. Without mandatory independent semantic review, evaluate_readiness fails closed (BLOCKED)
     rs, ls, req_done, _ = _complete_passing_state(tmp_path / "verified")
     coord_done = StrategyCoordinator(req_store=rs, ledger_store=ls, repo_root=tmp_path)
     clean_safety = SafetyReport(checks_run=["runtime_environment", "static_repository_scan"])
     resp_ready = coord_done.evaluate_readiness("STRAT-DONE", req_done.req_id, safety_report=clean_safety)
-    assert resp_ready.status is ReadinessStatus.READY
-    assert resp_ready.final_acceptance_status == "PASS"
+    assert resp_ready.status is ReadinessStatus.BLOCKED
+    assert resp_ready.final_acceptance_status == "BLOCKED"
 
 
 def test_ten_point_inter_agent_handoff_verifier(tmp_path: Path) -> None:
@@ -195,11 +195,40 @@ def test_ten_point_inter_agent_handoff_verifier(tmp_path: Path) -> None:
 
 
 def test_final_acceptance_report_verdicts_and_14_sections(tmp_path: Path) -> None:
+    from trader.engineering_qa.semantic_review import (
+        REQUIRED_REVIEW_DIMENSIONS,
+        SemanticReviewRecord,
+        compute_diff_hash,
+    )
+
     _, _, req, ledger = _complete_passing_state(tmp_path)
     clean_safety = SafetyReport(checks_run=["runtime_environment", "static_repository_scan"])
+    diff_text = "--- a/vwap.py\n+++ b/vwap.py\n+def filter_vwap(x): return x\n"
+    rev = SemanticReviewRecord(
+        req_id=req.req_id,
+        commit_sha="abc1234",
+        diff_hash=compute_diff_hash(diff_text),
+        reviewer_id="beqc-code-review",
+        implementer_id="beqc-dev",
+        dimensions_checked=REQUIRED_REVIEW_DIMENSIONS,
+        verdict="PASS",
+    )
+
+    # Missing semantic review -> BLOCKED
+    st_no_rev, _ = compute_final_status(AcceptanceInputs(requirement=req, ledger=ledger, safety=clean_safety))
+    assert st_no_rev is FinalStatus.BLOCKED
 
     # PASS when everything is verified
-    st, _ = compute_final_status(AcceptanceInputs(requirement=req, ledger=ledger, safety=clean_safety))
+    st, _ = compute_final_status(
+        AcceptanceInputs(
+            requirement=req,
+            ledger=ledger,
+            safety=clean_safety,
+            git_commit="abc1234",
+            semantic_review=rev,
+            current_diff_text=diff_text,
+        )
+    )
     assert st is FinalStatus.PASS
 
     rep = build_report(
@@ -212,6 +241,8 @@ def test_final_acceptance_report_verdicts_and_14_sections(tmp_path: Path) -> Non
             fixes_applied=["None"],
             git_branch="feature/vwap",
             git_commit="abc1234",
+            semantic_review=rev,
+            current_diff_text=diff_text,
         )
     )
     md = render_markdown(rep)
@@ -237,7 +268,16 @@ def test_final_acceptance_report_verdicts_and_14_sections(tmp_path: Path) -> Non
     assert json.loads(jp.read_text(encoding="utf-8"))["14_final_status"] == "PASS"
 
     # Missing safety -> UNKNOWN
-    st_unk, _ = compute_final_status(AcceptanceInputs(requirement=req, ledger=ledger, safety=None))
+    st_unk, _ = compute_final_status(
+        AcceptanceInputs(
+            requirement=req,
+            ledger=ledger,
+            safety=None,
+            git_commit="abc1234",
+            semantic_review=rev,
+            current_diff_text=diff_text,
+        )
+    )
     assert st_unk is FinalStatus.UNKNOWN
 
     # Safety finding -> FAIL
@@ -245,12 +285,30 @@ def test_final_acceptance_report_verdicts_and_14_sections(tmp_path: Path) -> Non
         findings=[SafetyFinding("ENV_TRADING_MODE", "CRITICAL", "env", "LIVE")],
         checks_run=["runtime_environment"],
     )
-    st_fail, _ = compute_final_status(AcceptanceInputs(requirement=req, ledger=ledger, safety=bad_safety))
+    st_fail, _ = compute_final_status(
+        AcceptanceInputs(
+            requirement=req,
+            ledger=ledger,
+            safety=bad_safety,
+            git_commit="abc1234",
+            semantic_review=rev,
+            current_diff_text=diff_text,
+        )
+    )
     assert st_fail is FinalStatus.FAIL
 
     # Blocked AC -> BLOCKED
     req.criterion("AC-1").status = VerificationStatus.BLOCKED
-    st_blk, _ = compute_final_status(AcceptanceInputs(requirement=req, ledger=ledger, safety=clean_safety))
+    st_blk, _ = compute_final_status(
+        AcceptanceInputs(
+            requirement=req,
+            ledger=ledger,
+            safety=clean_safety,
+            git_commit="abc1234",
+            semantic_review=rev,
+            current_diff_text=diff_text,
+        )
+    )
     assert st_blk is FinalStatus.BLOCKED
 
 

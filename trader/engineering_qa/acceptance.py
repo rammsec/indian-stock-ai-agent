@@ -47,15 +47,16 @@ class AcceptanceInputs:
 
 
 def compute_final_status(inp: AcceptanceInputs) -> tuple[FinalStatus, list[str]]:
-    if inp.semantic_review is not None:
-        ok, rev_reason = verify_semantic_review(
-            inp.semantic_review,
-            expected_req_id=inp.requirement.req_id,
-            current_commit_sha=inp.git_commit or "",
-            current_diff_text=inp.current_diff_text or "",
-        )
-        if not ok:
-            return FinalStatus.FAIL, [f"semantic review failed: {rev_reason}"]
+    if inp.semantic_review is None:
+        return FinalStatus.BLOCKED, ["missing mandatory independent semantic review"]
+    ok, rev_reason = verify_semantic_review(
+        inp.semantic_review,
+        expected_req_id=inp.requirement.req_id,
+        current_commit_sha=inp.git_commit or "",
+        current_diff_text=inp.current_diff_text or "",
+    )
+    if not ok:
+        return FinalStatus.FAIL, [f"semantic review failed: {rev_reason}"]
     reasons: list[str] = []
     req, ledger = inp.requirement, inp.ledger
     fail = blocked = unknown = False
