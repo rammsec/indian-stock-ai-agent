@@ -67,3 +67,19 @@ jobs:
               data/lab/research_cycle_report.json \
               'data/lab/cycle_00*.json'
           fi
+
+      - name: Write BEQC Step Summary
+        if: always()
+        run: |
+          {
+            echo "## BharatAlpha Engineering & QA Commander (BEQC)"
+            echo ""
+            echo "- **Branch**: \`${{ github.head_ref || github.ref_name }}\`"
+            echo "- **Trading Safety**: \`TRADING_MODE=$TRADING_MODE\`, \`LIVE_ORDERS_ENABLED=$LIVE_ORDERS_ENABLED\`, \`LIVE_TRADING_ENABLED=$LIVE_TRADING_ENABLED\`, \`READ_ONLY_MODE=$READ_ONLY_MODE\`"
+            echo ""
+            echo "### Knowledge-Base Regression Gaps"
+            echo "\`\`\`json"
+            python -m trader.engineering_qa.cli kb-gaps
+            echo "\`\`\`"
+          } >> "$GITHUB_STEP_SUMMARY"
+
