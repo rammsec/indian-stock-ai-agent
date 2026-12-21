@@ -126,8 +126,14 @@ class PathClassification:
 
 def normalise_repo_path(candidate: str | Path, repo_root: Path) -> str | None:
     """Return a canonical repo-relative POSIX path, or ``None`` if it escapes the repository."""
-    raw = str(candidate).strip().replace("\\", "/")
+    raw_orig = str(candidate)
+    if "\x00" in raw_orig:
+        return None
+    raw = raw_orig.strip().replace("\\", "/")
     if not raw:
+        return None
+    # Reject Windows UNC paths (\\server\share or //server/share) and drive-letter paths (C:/...) cross-platform
+    if raw.startswith("//") or (len(raw) >= 2 and raw[0].isalpha() and raw[1] == ":"):
         return None
     root = repo_root.resolve()
     p = Path(raw)

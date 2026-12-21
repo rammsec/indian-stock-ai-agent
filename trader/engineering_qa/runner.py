@@ -77,15 +77,74 @@ def failing_test_ids(output: str) -> list[str]:
     return list(dict.fromkeys(ids))
 
 
+_PYTHON_EXE_RE: Final[re.Pattern[str]] = re.compile(r"^python(\d+(\.\d+)*)?(\.exe)?$")
+_PYTEST_EXE_RE: Final[re.Pattern[str]] = re.compile(r"^pytest(\.exe)?$")
+_ALLOWED_GH_READONLY: Final[frozenset[tuple[str, ...]]] = frozenset(
+    {
+        ("pr", "view"),
+        ("pr", "list"),
+        ("pr", "diff"),
+        ("pr", "checks"),
+        ("issue", "list"),
+        ("issue", "view"),
+        ("run", "list"),
+        ("run", "view"),
+        ("auth", "status"),
+        ("status",),
+    }
+)
+_DISALLOWED_GIT_GLOBAL_FLAGS: Final[frozenset[str]] = frozenset(
+    {"-c", "--config", "--config-env", "--exec-path", "--git-dir", "--work-tree"}
+)
+_REDACT_PATTERNS: Final[tuple[re.Pattern[str], ...]] = (
+    re.compile(r"(?i)(bearer\s+)[A-Za-z0-9._\-]{8,}"),
+    re.compile(r"\b(ghp_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,}|sk-[A-Za-z0-9]{20,})\b"),
+    re.compile(r"(?i)((?:api[_-]?key|access[_-]?token|secret|password)\s*[=:]\s*)[^\s\"']+"),
+)
+
+
+def redact_secrets(text: str) -> str:
+    """Redact common token/credential patterns from captured command output."""
+    out = text
+    for pat in _REDACT_PATTERNS:
+        if pat.groups == 2:
+            out = pat.sub(r"\1[REDACTED]", out)
+        elif pat.pattern.startswith(r"\b"):
+            out = pat.sub("[REDACTED]", out)
+        else:
+            out = pat.sub(r"\1[REDACTED]", out)
+    return out
+
+
 def _assert_command_allowed(argv: Sequence[str]) -> None:
-    exe = Path(argv[0]).name.lower()
+    exe_raw = argv[0]
+    exe = Path(exe_raw).name.lower()
     lowered = [a.lower() for a in argv[1:]]
-    if exe == "git" and lowered:
-        if lowered[0] in ("push", "merge", "reset", "rebase", "force-push"):
-            raise ProcessViolationError(f"run_with_evidence refuses mutating remote/history git command: git {lowered[0]}")
-    if exe == "gh" and len(lowered) >= 2:
-        if (lowered[0] == "pr" and lowered[1] == "merge") or (lowered[0] == "repo" and lowered[1] == "delete"):
-            raise ProcessViolationError(f"run_with_evidence refuses prohibited gh command: gh {lowered[0]} {lowered[1]}")
+    is_python = bool(_PYTHON_EXE_RE.match(exe))
+    is_pytest = bool(_PYTEST_EXE_RE.match(exe))
+    is_git = exe in ("git", "git.exe")
+    is_gh = exe in ("gh", "gh.exe")
+    if not (is_python or is_pytest or is_git or is_gh):
+        raise ProcessViolationError(f"command gateway refuses non-allowlisted executable: {exe_raw!r}")
+    if is_git:
+        if not lowered:
+            raise ProcessViolationError("command gateway refuses empty git invocation")
+        if any(a.split("=", 1)[0] in _DISALLOWED_GIT_GLOBAL_FLAGS for a in lowered):
+            raise ProcessViolationError("command gateway refuses git config/alias/wrapper flags")
+        subcmd = lowered[0]
+        if subcmd not in _ALLOWED_GIT_SUBCOMMANDS:
+            raise ProcessViolationError(f"command gateway refuses disallowed git subcommand: git {subcmd}")
+        if subcmd in ("checkout", "switch") and any(_references_protected_branch(a) for a in lowered[1:]):
+            raise ProcessViolationError("command gateway refuses switching onto protected branch main/master")
+        if subcmd == "branch":
+            has_mut_flag = any(a in _PROTECTED_BRANCH_MUTATION_FLAGS for a in argv[2:])
+            if has_mut_flag and any(_references_protected_branch(a) for a in lowered[1:]):
+                raise ProcessViolationError("command gateway refuses mutating/deleting protected branch main/master")
+    if is_gh:
+        pair = tuple(lowered[:2]) if len(lowered) >= 2 else tuple(lowered[:1])
+        single = tuple(lowered[:1])
+        if pair not in _ALLOWED_GH_READONLY and single not in _ALLOWED_GH_READONLY:
+            raise ProcessViolationError(f"command gateway refuses non-read-only gh command: gh {' '.join(lowered[:2])}")
 
 
 def run_with_evidence(
@@ -139,6 +198,7 @@ def run_with_evidence(
         exit_code = 127
         status = VerificationStatus.FAIL
     duration = round(time.monotonic() - started, 2)
+    output = redact_secrets(output)
     header = f"$ {cmd_str}\n# cwd={cwd}\n# started={stamp} duration={duration}s exit={exit_code} status={status.value}\n"
     log_path.write_text(header + output, encoding="utf-8")
     digest = hashlib.sha256(output.encode("utf-8", "replace")).hexdigest()
@@ -238,6 +298,8 @@ def run_git(
     """Execute an allowlisted local ``git`` command safely (no shell, scrubbed env, no push/merge or protected-branch mutation)."""
     if not args or args[0] not in _ALLOWED_GIT_SUBCOMMANDS:
         raise ProcessViolationError(f"disallowed git subcommand: {args[0] if args else '<empty>'!r}")
+    if any(a.split("=", 1)[0].lower() in _DISALLOWED_GIT_GLOBAL_FLAGS for a in args):
+        raise ProcessViolationError("run_git refuses git config/alias/wrapper flags")
     subcmd = args[0]
     if subcmd == "checkout" and any(_references_protected_branch(a) for a in args[1:]):
         raise ProcessViolationError("BEQC workflow helper refuses to switch onto protected branch main/master")

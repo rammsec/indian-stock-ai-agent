@@ -1,0 +1,70 @@
+{
+  "schema_version": "beqc_backlog_v1",
+  "prioritisation_order": [
+    "security",
+    "trading_safety",
+    "data_integrity",
+    "reliability",
+    "correctness",
+    "maintainability",
+    "performance"
+  ],
+  "items": [
+    {
+      "id": "BEQC-H01",
+      "priority": "P0",
+      "category": "security",
+      "status": "IN_PROGRESS",
+      "title": "Central command gateway explicit allowlist & prohibited command rejection",
+      "target": "trader/engineering_qa/runner.py"
+    },
+    {
+      "id": "BEQC-H02",
+      "priority": "P0",
+      "category": "security",
+      "status": "IN_PROGRESS",
+      "title": "Filesystem boundary hardening for Windows drive-letter, UNC, and null-byte escapes",
+      "target": "trader/engineering_qa/scope.py"
+    },
+    {
+      "id": "BEQC-H03",
+      "priority": "P0",
+      "category": "security",
+      "status": "IN_PROGRESS",
+      "title": "Authenticated human approval verification module (fail-closed)",
+      "target": "trader/engineering_qa/approvals.py"
+    },
+    {
+      "id": "BEQC-H04",
+      "priority": "P1",
+      "category": "correctness",
+      "status": "PENDING",
+      "title": "Reconcile PR #47 description test count (215 vs 178) from live pytest collection",
+      "target": "docs/engineering-qa/reports/REQ-0001_ACCEPTANCE.md"
+    },
+    {
+      "id": "BEQC-H05",
+      "priority": "P1",
+      "category": "reliability",
+      "status": "PENDING",
+      "title": "End-to-end synthetic autonomous engineering cycle test in isolated tmp_path workspace",
+      "target": "tests/engineering_qa/test_hardening_and_approvals.py"
+    },
+    {
+      "id": "BEQC-N01",
+      "priority": "P2",
+      "category": "trading_safety",
+      "status": "OPEN",
+      "title": "Resolve NOTE-001: extreme >100% adverse short gap negative cash rule (R5-D)",
+      "target": "trader/portfolio/ledger.py"
+    },
+    {
+      "id": "BEQC-N02",
+      "priority": "P2",
+      "category": "security",
+      "status": "OPEN",
+      "title": "Resolve NOTE-002: legacy cycle006b/cycle007_pipeline gate isolation (PY-04)",
+      "target": "trader/paper/cycle006b.py"
+    }
+  ]
+}
