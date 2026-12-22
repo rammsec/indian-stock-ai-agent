@@ -1,13 +1,13 @@
 {
   "schema_version": "bharatalpha_soak_status_v1",
-  "updated_at_ist": "2026-12-22T08:50:09.335463+05:30",
-  "updated_at_local": "2026-12-22T14:20:09.335470+11:00",
+  "updated_at_ist": "2026-12-22T08:50:20.067319+05:30",
+  "updated_at_local": "2026-12-22T14:20:20.067327+11:00",
   "started_at_ist": "2026-12-22T08:50:03.030726+05:30",
   "host": "DESKTOP-SUDH6GV",
   "os": "Windows 11",
   "job_name": "BharatAlpha-ForwardPaperSoak-LongOnly",
   "session_date": "2026-12-22",
-  "phase": "STARTING",
+  "phase": "PREFLIGHT_PASS",
   "heartbeat_seq": 0,
   "trading_mode": "PAPER",
   "live_orders_enabled": false,
@@ -27,7 +27,7 @@
   "dry_run": false,
   "wrapper_pid": 29428,
   "exit_code": null,
-  "note": "Wrapper initialized; starting Stage A preflight",
+  "note": "Stage A preflight passed",
   "runtime_health": {
     "wrapper_process_alive": true,
     "runner_process_alive": false,
@@ -35,7 +35,7 @@
     "runner_process_identity_verified": false,
     "wrapper_pid": 29428,
     "runner_pid": null,
-    "publisher_pid": 7628,
+    "publisher_pid": 33400,
     "supervisor_health": "ACTIVE",
     "live_state_present": false,
     "telemetry_fresh": false,
@@ -66,9 +66,9 @@
   "preflight": null,
   "session_artifacts": {
     "exists": true,
-    "file_count": 0,
+    "file_count": 6,
     "parquet_files": 0,
-    "latest_mtime_ist": null
+    "latest_mtime_ist": "2026-12-22T08:50:18.031787+05:30"
   },
   "live_paper_state": null,
   "post_eval_summary": {
@@ -101,12 +101,30 @@
     "ready_for_recalibration": false
   },
   "recent_log_tail": [
-    "\ufeff[2026-12-22 13:20:02 +11:00] [INFO] BharatAlpha Forward Soak Wrapper started. IST=2026-12-22T07:50:02.741745+05:30 Date=2026-12-22 Provider=upstox Profile=ORB_BREAKOUT ObservationOnly=False",
-    "[2026-12-22 13:20:02 +11:00] [INFO] Reversible sleep guard enabled (SetThreadExecutionState ES_CONTINUOUS | ES_SYSTEM_REQUIRED).",
-    "[2026-12-22 13:20:02 +11:00] [INFO] Current IST time (2026-12-22T07:50:02.741745+05:30) is outside the 08:30-09:25 IST launch window (DST-safe dual-trigger guard). Exiting cleanly.",
     "[2026-12-22 13:20:02 +11:00] [INFO] Restored normal Windows sleep state (ES_CONTINUOUS).",
     "[2026-12-22 14:20:03 +11:00] [INFO] BharatAlpha Forward Soak Wrapper started. IST=2026-12-22T08:50:03.030726+05:30 Date=2026-12-22 Provider=upstox Profile=ORB_BREAKOUT ObservationOnly=False",
     "[2026-12-22 14:20:03 +11:00] [INFO] Reversible sleep guard enabled (SetThreadExecutionState ES_CONTINUOUS | ES_SYSTEM_REQUIRED).",
-    "[2026-12-22 14:20:03 +11:00] [INFO] Loaded encrypted DPAPI broker credentials into process environment (values redacted)."
+    "[2026-12-22 14:20:03 +11:00] [INFO] Loaded encrypted DPAPI broker credentials into process environment (values redacted).",
+    "[2026-12-22 14:20:15 +11:00] [STATUS] Status report [STARTING -> local+telemetry/yoga7i-status]: {\"status\": \"OK\", \"branch\": \"telemetry/yoga7i-status\", \"worktree_dir\": \"C:\\\\Users\\\\ramak\\\\AppData\\\\Local\\\\BharatAlpha\\\\telemetry-worktree\", \"committed\": true, \"commit_sha\": \"5bb820f\", \"pushed\": true, \"phase\": \"STARTING\", \"updated_at_ist\": \"2026-12-22T08:50:09.335463+05:30\", \"local\": {\"local_status_dir\": \"C:\\\\Users\\\\ramak\\\\Projects\\\\indian-stock-ai-agent\\\\data\\\\forward_soak\\\\2026-12-22\\\\status\", \"latest_json\": \"C:\\\\Users\\\\ramak\\\\Projects\\\\indian-stock-ai-agent\\\\data\\\\forward_soak\\\\2026-12-22\\\\status\\\\LATEST_STATUS.json\", \"latest_md\": \"C:\\\\Users\\\\ramak\\\\Projects\\\\indian-stock-ai-agent\\\\data\\\\forward_soak\\\\2026-12-22\\\\status\\\\LATEST_STATUS.md\", \"timestamped_json\": \"C:\\\\Users\\\\ramak\\\\Projects\\\\indian-stock-ai-agent\\\\data\\\\forward_soak\\\\2026-12-22\\\\status\\\\status_20261222_085009_IST.json\", \"timestamped_md\": \"C:\\\\Users\\\\ramak\\\\Projects\\\\indian-stock-ai-agent\\\\data\\\\forward_soak\\\\2026-12-22\\\\status\\\\status_20261222_085009_IST.md\", \"monitor_log\": \"C:\\\\Users\\\\ramak\\\\Projects\\\\indian-stock-ai-agent\\\\data\\\\forward_soak\\\\2026-12-22\\\\status\\\\monitor.log\"}}",
+    "[2026-12-22 14:20:15 +11:00] [INFO] Running Stage A preflight check (--preflight-only)...",
+    "[2026-12-22 14:20:17 +11:00] [PREFLIGHT] {",
+    "[2026-12-22 14:20:17 +11:00] [PREFLIGHT]   \"passed\": true,",
+    "[2026-12-22 14:20:17 +11:00] [PREFLIGHT]   \"session_date\": \"2026-12-22\",",
+    "[2026-12-22 14:20:17 +11:00] [PREFLIGHT]   \"checked_at_ist\": \"2026-12-22T08:50:17.760822+05:30\",",
+    "[2026-12-22 14:20:17 +11:00] [PREFLIGHT]   \"checks\": {",
+    "[2026-12-22 14:20:17 +11:00] [PREFLIGHT]     \"live_trading_disabled\": true,",
+    "[2026-12-22 14:20:17 +11:00] [PREFLIGHT]     \"timezone_ist_valid\": true,",
+    "[2026-12-22 14:20:17 +11:00] [PREFLIGHT]     \"nse_trading_day\": true,",
+    "[2026-12-22 14:20:17 +11:00] [PREFLIGHT]     \"credentials_valid\": true,",
+    "[2026-12-22 14:20:17 +11:00] [PREFLIGHT]     \"token_map_valid\": true,",
+    "[2026-12-22 14:20:17 +11:00] [PREFLIGHT]     \"connectivity_ok\": true,",
+    "[2026-12-22 14:20:17 +11:00] [PREFLIGHT]     \"clock_synced\": true,",
+    "[2026-12-22 14:20:17 +11:00] [PREFLIGHT]     \"risk_engine_active\": true,",
+    "[2026-12-22 14:20:17 +11:00] [PREFLIGHT]     \"storage_writable_and_disk_ok\": true,",
+    "[2026-12-22 14:20:17 +11:00] [PREFLIGHT]     \"single_instance_lock\": true",
+    "[2026-12-22 14:20:17 +11:00] [PREFLIGHT]   },",
+    "[2026-12-22 14:20:17 +11:00] [PREFLIGHT]   \"failure_reasons\": []",
+    "[2026-12-22 14:20:17 +11:00] [PREFLIGHT] }",
+    "[2026-12-22 14:20:18 +11:00] [INFO] Stage A preflight PASSED."
   ]
 }
