@@ -1,12 +1,12 @@
 # BharatAlpha AI & ML Live Paper Learning Report
 
-> **Mode**: `TRADING_MODE=PAPER` | `LIVE_ORDERS_ENABLED=false` | **Updated (IST)**: `2026-12-21T15:31:17.368115+05:30`
+> **Mode**: `TRADING_MODE=PAPER` | `LIVE_ORDERS_ENABLED=false` | **Updated (IST)**: `2026-12-22T15:31:50.665424+05:30`
 
 ## Cumulative Summary
 
 | Metric | Value |
 | :--- | :--- |
-| **Sessions Scanned** | `7` |
+| **Sessions Scanned** | `8` |
 | **Total Live Paper Trades** | `20` |
 | **Win Rate** | `10.0%` (`2/20`) |
 | **Cumulative Net PnL (Paper INR)** | `₹-296.67` |
