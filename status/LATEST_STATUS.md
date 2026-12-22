@@ -9,9 +9,9 @@
 | **Job** | `BharatAlpha-ForwardPaperSoak-LongOnly` |
 | **Host** | `DESKTOP-SUDH6GV` (Windows 11) |
 | **Session Date (IST)** | `2026-12-22` |
-| **Phase** | **`RUNNING`** (heartbeat `#3`) |
-| **Updated (IST)** | `2026-12-22T10:20:39.372841+05:30` |
-| **Updated (Local)** | `2026-12-22T15:50:39.373281+11:00` |
+| **Phase** | **`RUNNING`** (heartbeat `#4`) |
+| **Updated (IST)** | `2026-12-22T10:50:45.097936+05:30` |
+| **Updated (Local)** | `2026-12-22T16:20:45.098096+11:00` |
 | **Started (IST)** | `2026-12-22T08:50:03.030726+05:30` |
 | **Provider / Profile** | `upstox` / `ORB_BREAKOUT` |
 | **Symbols** | `RELIANCE, TCS, ITC, TATAELXSI, BIRLACABLE` |
@@ -27,15 +27,15 @@
 | `runner_process_alive` | `True` |
 | `live_state_present` | `True` |
 | `fresh_ticks_received` | `True` |
-| `ticks_accepted` | `10894` |
-| `bars_1m_evaluated` | `325` |
+| `ticks_accepted` | `14896` |
+| `bars_1m_evaluated` | `470` |
 | `ml_model_status` | `LOADED_FILE_VERIFIED` |
 | `shadow_council_status` | `ACTIVE_SHADOW (9 agents)` |
 | `post_session_learning_status` | `COMPLETED` |
 
 ## Session Artifacts
 
-- Directory exists: `True` | Files: `17` | Parquet files: `0` | Latest write (IST): `2026-12-22T10:20:00.453271+05:30`
+- Directory exists: `True` | Files: `19` | Parquet files: `0` | Latest write (IST): `2026-12-22T10:50:00.548619+05:30`
 
 ## Post-Session Forward Soak Evaluator
 
@@ -69,16 +69,6 @@
 ## Recent Log Tail (Redacted)
 
 ```text
-[2026-12-22 14:43:29 +11:00] [SESSION] {"ts_ist": "2026-12-22T09:13:29.542108+05:30", "event": "upstox_feed_stale", "trading_mode": "PAPER", "live_orders_enabled": false, "stale_threshold_sec": 30.0}
-[2026-12-22 14:43:34 +11:00] [SESSION] {"ts_ist": "2026-12-22T09:13:34.548520+05:30", "event": "upstox_feed_stale", "trading_mode": "PAPER", "live_orders_enabled": false, "stale_threshold_sec": 30.0}
-[2026-12-22 14:43:39 +11:00] [SESSION] {"ts_ist": "2026-12-22T09:13:39.553578+05:30", "event": "upstox_feed_stale", "trading_mode": "PAPER", "live_orders_enabled": false, "stale_threshold_sec": 30.0}
-[2026-12-22 14:43:44 +11:00] [SESSION] {"ts_ist": "2026-12-22T09:13:44.567246+05:30", "event": "upstox_feed_stale", "trading_mode": "PAPER", "live_orders_enabled": false, "stale_threshold_sec": 30.0}
-[2026-12-22 14:43:49 +11:00] [SESSION] {"ts_ist": "2026-12-22T09:13:49.582082+05:30", "event": "upstox_feed_stale", "trading_mode": "PAPER", "live_orders_enabled": false, "stale_threshold_sec": 30.0}
-[2026-12-22 14:43:54 +11:00] [SESSION] {"ts_ist": "2026-12-22T09:13:54.596818+05:30", "event": "upstox_feed_stale", "trading_mode": "PAPER", "live_orders_enabled": false, "stale_threshold_sec": 30.0}
-[2026-12-22 14:43:59 +11:00] [SESSION] {"ts_ist": "2026-12-22T09:13:59.599004+05:30", "event": "upstox_feed_stale", "trading_mode": "PAPER", "live_orders_enabled": false, "stale_threshold_sec": 30.0}
-[2026-12-22 14:44:04 +11:00] [SESSION] {"ts_ist": "2026-12-22T09:14:04.609357+05:30", "event": "upstox_feed_stale", "trading_mode": "PAPER", "live_orders_enabled": false, "stale_threshold_sec": 30.0}
-[2026-12-22 14:44:09 +11:00] [SESSION] {"ts_ist": "2026-12-22T09:14:09.615649+05:30", "event": "upstox_feed_stale", "trading_mode": "PAPER", "live_orders_enabled": false, "stale_threshold_sec": 30.0}
-[2026-12-22 14:44:14 +11:00] [SESSION] {"ts_ist": "2026-12-22T09:14:14.630209+05:30", "event": "upstox_feed_stale", "trading_mode": "PAPER", "live_orders_enabled": false, "stale_threshold_sec": 30.0}
 [2026-12-22 14:44:19 +11:00] [SESSION] {"ts_ist": "2026-12-22T09:14:19.641672+05:30", "event": "upstox_feed_stale", "trading_mode": "PAPER", "live_orders_enabled": false, "stale_threshold_sec": 30.0}
 [2026-12-22 14:44:24 +11:00] [SESSION] {"ts_ist": "2026-12-22T09:14:24.645844+05:30", "event": "upstox_feed_stale", "trading_mode": "PAPER", "live_orders_enabled": false, "stale_threshold_sec": 30.0}
 [2026-12-22 14:44:29 +11:00] [SESSION] {"ts_ist": "2026-12-22T09:14:29.661789+05:30", "event": "upstox_feed_stale", "trading_mode": "PAPER", "live_orders_enabled": false, "stale_threshold_sec": 30.0}
@@ -94,4 +84,14 @@
 [2026-12-22 14:45:00 +11:00] [SESSION] {"ts_ist": "2026-12-22T09:15:00.187493+05:30", "event": "upstox_market_info", "trading_mode": "PAPER", "live_orders_enabled": false, "segment_status": {"BCD_FO": "NORMAL_OPEN", "BSE_INDEX": "NORMAL_OPEN", "NSE_COM": "NORMAL_OPEN", "BSE_EQ": "NORMAL_OPEN", "MCX_FO": "NORMAL_OPEN", "NCD_FO": "NORMAL_OPEN", "MCX_INDEX": "NORMAL_OPEN", "NSE_EG": "NORMAL_OPEN", "NSE_EQ": "NORMAL_OPEN", "BSE_FO": "NORMAL_OPEN", "US_EQ": "NORMAL_CLOSE", "NSE_INDEX": "PRE_OPEN_END", "NSE_FO": "PRE_OPEN_END"}}
 [2026-12-22 14:45:00 +11:00] [SESSION] {"ts_ist": "2026-12-22T09:15:00.207228+05:30", "event": "upstox_market_info", "trading_mode": "PAPER", "live_orders_enabled": false, "segment_status": {"BCD_FO": "NORMAL_OPEN", "BSE_INDEX": "NORMAL_OPEN", "NSE_COM": "NORMAL_OPEN", "BSE_EQ": "NORMAL_OPEN", "MCX_FO": "NORMAL_OPEN", "NCD_FO": "NORMAL_OPEN", "MCX_INDEX": "NORMAL_OPEN", "NSE_EG": "NORMAL_OPEN", "NSE_EQ": "NORMAL_OPEN", "BSE_FO": "NORMAL_OPEN", "US_EQ": "NORMAL_CLOSE", "NSE_INDEX": "NORMAL_OPEN", "NSE_FO": "PRE_OPEN_END"}}
 [2026-12-22 14:45:00 +11:00] [SESSION] {"ts_ist": "2026-12-22T09:15:00.331361+05:30", "event": "upstox_market_info", "trading_mode": "PAPER", "live_orders_enabled": false, "segment_status": {"BCD_FO": "NORMAL_OPEN", "BSE_INDEX": "NORMAL_OPEN", "NSE_COM": "NORMAL_OPEN", "BSE_EQ": "NORMAL_OPEN", "MCX_FO": "NORMAL_OPEN", "NCD_FO": "NORMAL_OPEN", "MCX_INDEX": "NORMAL_OPEN", "NSE_EG": "NORMAL_OPEN", "NSE_EQ": "NORMAL_OPEN", "BSE_FO": "NORMAL_OPEN", "US_EQ": "NORMAL_CLOSE", "NSE_INDEX": "NORMAL_OPEN", "NSE_FO": "NORMAL_OPEN"}}
+[2026-12-22 15:59:14 +11:00] [SESSION] {"ts_ist": "2026-12-22T10:29:14.120786+05:30", "event": "upstox_ws_disconnected", "trading_mode": "PAPER", "live_orders_enabled": false, "error_type": "ConnectionClosedError", "attempt": 1}
+[2026-12-22 15:59:15 +11:00] [SESSION] {"ts_ist": "2026-12-22T10:29:15.686945+05:30", "event": "upstox_ws_authorized", "trading_mode": "PAPER", "live_orders_enabled": false, "ws_uri_redacted": "wss://wsfeeder-api.upstox.com/market-data-feeder/v3/upstox-developer-api/feeds?requestId=[REDACTED]&code=[REDACTED]
+[2026-12-22 15:59:16 +11:00] [SESSION] {"ts_ist": "2026-12-22T10:29:16.347156+05:30", "event": "upstox_ws_connected", "trading_mode": "PAPER", "live_orders_enabled": false, "attempt": 2, "symbols": ["RELIANCE", "TCS", "ITC", "TATAELXSI", "BIRLACABLE"]}
+[2026-12-22 15:59:16 +11:00] [SESSION] {"ts_ist": "2026-12-22T10:29:16.348564+05:30", "event": "upstox_ws_subscribed", "trading_mode": "PAPER", "live_orders_enabled": false, "mode": "full", "instrument_count": 5, "instrument_keys": ["NSE_EQ|INE002A01018", "NSE_EQ|INE467B01029", "NSE_EQ|INE154A01025", "NSE_EQ|INE670A01012", "NSE_EQ|INE800A01015"]}
+[2026-12-22 15:59:16 +11:00] [SESSION] {"ts_ist": "2026-12-22T10:29:16.349171+05:30", "event": "upstox_market_info", "trading_mode": "PAPER", "live_orders_enabled": false, "segment_status": {"BCD_FO": "NORMAL_OPEN", "BSE_INDEX": "NORMAL_OPEN", "NSE_COM": "NORMAL_OPEN", "BSE_EQ": "NORMAL_OPEN", "MCX_FO": "NORMAL_OPEN", "NCD_FO": "NORMAL_OPEN", "MCX_INDEX": "NORMAL_OPEN", "NSE_EG": "NORMAL_OPEN", "NSE_EQ": "NORMAL_OPEN", "BSE_FO": "NORMAL_OPEN", "US_EQ": "NORMAL_CLOSE", "NSE_INDEX": "NORMAL_OPEN", "NSE_FO": "NORMAL_OPEN"}}
+[2026-12-22 15:59:58 +11:00] [SESSION] {"ts_ist": "2026-12-22T10:29:58.414572+05:30", "event": "upstox_ws_disconnected", "trading_mode": "PAPER", "live_orders_enabled": false, "error_type": "ConnectionClosedError", "attempt": 2}
+[2026-12-22 15:59:59 +11:00] [SESSION] {"ts_ist": "2026-12-22T10:29:59.685264+05:30", "event": "upstox_ws_authorized", "trading_mode": "PAPER", "live_orders_enabled": false, "ws_uri_redacted": "wss://wsfeeder-api.upstox.com/market-data-feeder/v3/upstox-developer-api/feeds?requestId=[REDACTED]&code=[REDACTED]
+[2026-12-22 16:00:00 +11:00] [SESSION] {"ts_ist": "2026-12-22T10:30:00.412770+05:30", "event": "upstox_ws_connected", "trading_mode": "PAPER", "live_orders_enabled": false, "attempt": 3, "symbols": ["RELIANCE", "TCS", "ITC", "TATAELXSI", "BIRLACABLE"]}
+[2026-12-22 16:00:00 +11:00] [SESSION] {"ts_ist": "2026-12-22T10:30:00.414013+05:30", "event": "upstox_ws_subscribed", "trading_mode": "PAPER", "live_orders_enabled": false, "mode": "full", "instrument_count": 5, "instrument_keys": ["NSE_EQ|INE002A01018", "NSE_EQ|INE467B01029", "NSE_EQ|INE154A01025", "NSE_EQ|INE670A01012", "NSE_EQ|INE800A01015"]}
+[2026-12-22 16:00:00 +11:00] [SESSION] {"ts_ist": "2026-12-22T10:30:00.414674+05:30", "event": "upstox_market_info", "trading_mode": "PAPER", "live_orders_enabled": false, "segment_status": {"BCD_FO": "NORMAL_OPEN", "BSE_INDEX": "NORMAL_OPEN", "NSE_COM": "NORMAL_OPEN", "BSE_EQ": "NORMAL_OPEN", "MCX_FO": "NORMAL_OPEN", "NCD_FO": "NORMAL_OPEN", "NSE_EG": "NORMAL_OPEN", "NSE_EQ": "NORMAL_OPEN", "BSE_FO": "NORMAL_OPEN", "US_EQ": "NORMAL_CLOSE", "NSE_INDEX": "NORMAL_OPEN", "NSE_FO": "NORMAL_OPEN"}}
 ```
