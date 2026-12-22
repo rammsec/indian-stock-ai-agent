@@ -1,14 +1,14 @@
 {
   "schema_version": "bharatalpha_soak_status_v1",
-  "updated_at_ist": "2026-12-22T14:03:22.230537+05:30",
-  "updated_at_local": "2026-12-22T19:33:22.230648+11:00",
+  "updated_at_ist": "2026-12-22T14:33:31.577686+05:30",
+  "updated_at_local": "2026-12-22T20:03:31.577834+11:00",
   "started_at_ist": "2026-12-22T08:50:03.030726+05:30",
   "host": "DESKTOP-SUDH6GV",
   "os": "Windows 11",
   "job_name": "BharatAlpha-ForwardPaperSoak-LongOnly",
   "session_date": "2026-12-22",
   "phase": "RUNNING",
-  "heartbeat_seq": 9,
+  "heartbeat_seq": 10,
   "trading_mode": "PAPER",
   "live_orders_enabled": false,
   "live_trading_enabled": false,
@@ -40,8 +40,8 @@
     "live_state_present": true,
     "telemetry_fresh": true,
     "fresh_ticks_received": true,
-    "ticks_accepted": 33946,
-    "bars_1m_evaluated": 1189,
+    "ticks_accepted": 38064,
+    "bars_1m_evaluated": 1328,
     "actual_paper_entries": 0,
     "checkpoint_stage": "HALTED_OR_INTERRUPTED",
     "ml_model_status": "LOADED_FILE_VERIFIED",
@@ -50,8 +50,8 @@
     "shadow_ai_summary": {
       "agents": {
         "candle_timing_agent": {
-          "invocations": 1189,
-          "successes": 1189,
+          "invocations": 1328,
+          "successes": 1328,
           "errors": 0,
           "instruments": [
             "BIRLACABLE",
@@ -60,7 +60,7 @@
             "TATAELXSI",
             "TCS"
           ],
-          "last_ist": "2026-12-22T14:03:00+05:30",
+          "last_ist": "2026-12-22T14:33:00+05:30",
           "status": "ACTIVE"
         },
         "research_agent": {
@@ -72,8 +72,8 @@
           "status": "ACTIVE"
         },
         "technical_agent": {
-          "invocations": 236,
-          "successes": 236,
+          "invocations": 265,
+          "successes": 265,
           "errors": 0,
           "instruments": [
             "BIRLACABLE",
@@ -82,12 +82,12 @@
             "TATAELXSI",
             "TCS"
           ],
-          "last_ist": "2026-12-22T14:00:00+05:30",
+          "last_ist": "2026-12-22T14:30:00+05:30",
           "status": "ACTIVE"
         },
         "microstructure_agent": {
-          "invocations": 236,
-          "successes": 236,
+          "invocations": 265,
+          "successes": 265,
           "errors": 0,
           "instruments": [
             "BIRLACABLE",
@@ -96,12 +96,12 @@
             "TATAELXSI",
             "TCS"
           ],
-          "last_ist": "2026-12-22T14:00:00+05:30",
+          "last_ist": "2026-12-22T14:30:00+05:30",
           "status": "ACTIVE"
         },
         "bull_agent": {
-          "invocations": 236,
-          "successes": 236,
+          "invocations": 265,
+          "successes": 265,
           "errors": 0,
           "instruments": [
             "BIRLACABLE",
@@ -110,12 +110,12 @@
             "TATAELXSI",
             "TCS"
           ],
-          "last_ist": "2026-12-22T14:00:00+05:30",
+          "last_ist": "2026-12-22T14:30:00+05:30",
           "status": "ACTIVE"
         },
         "bear_agent": {
-          "invocations": 236,
-          "successes": 236,
+          "invocations": 265,
+          "successes": 265,
           "errors": 0,
           "instruments": [
             "BIRLACABLE",
@@ -124,12 +124,12 @@
             "TATAELXSI",
             "TCS"
           ],
-          "last_ist": "2026-12-22T14:00:00+05:30",
+          "last_ist": "2026-12-22T14:30:00+05:30",
           "status": "ACTIVE"
         },
         "central_directional_agent": {
-          "invocations": 236,
-          "successes": 236,
+          "invocations": 265,
+          "successes": 265,
           "errors": 0,
           "instruments": [
             "BIRLACABLE",
@@ -138,12 +138,12 @@
             "TATAELXSI",
             "TCS"
           ],
-          "last_ist": "2026-12-22T14:00:00+05:30",
+          "last_ist": "2026-12-22T14:30:00+05:30",
           "status": "ACTIVE"
         },
         "central_market_council": {
-          "invocations": 236,
-          "successes": 236,
+          "invocations": 265,
+          "successes": 265,
           "errors": 0,
           "instruments": [
             "BIRLACABLE",
@@ -152,12 +152,12 @@
             "TATAELXSI",
             "TCS"
           ],
-          "last_ist": "2026-12-22T14:00:00+05:30",
+          "last_ist": "2026-12-22T14:30:00+05:30",
           "status": "ACTIVE"
         },
         "setup_scorer_1m": {
-          "invocations": 1094,
-          "successes": 1094,
+          "invocations": 1233,
+          "successes": 1233,
           "errors": 0,
           "instruments": [
             "BIRLACABLE",
@@ -166,18 +166,18 @@
             "TATAELXSI",
             "TCS"
           ],
-          "last_ist": "2026-12-22T14:03:00+05:30",
+          "last_ist": "2026-12-22T14:33:00+05:30",
           "status": "ACTIVE"
         }
       },
       "latest_council": {
         "BIRLACABLE": {
-          "central": "NEUTRAL",
+          "central": "BEARISH",
           "posture": "NEUTRAL",
           "bull": null,
           "bear": null,
-          "disagrees": false,
-          "ts_ist": "2026-12-22T14:00:00+05:30"
+          "disagrees": true,
+          "ts_ist": "2026-12-22T14:30:00+05:30"
         },
         "ITC": {
           "central": "BULLISH",
@@ -185,15 +185,15 @@
           "bull": null,
           "bear": null,
           "disagrees": true,
-          "ts_ist": "2026-12-22T14:00:00+05:30"
+          "ts_ist": "2026-12-22T14:30:00+05:30"
         },
         "RELIANCE": {
-          "central": "BEARISH",
+          "central": "NEUTRAL",
           "posture": "NEUTRAL",
           "bull": null,
           "bear": null,
-          "disagrees": true,
-          "ts_ist": "2026-12-22T14:00:00+05:30"
+          "disagrees": false,
+          "ts_ist": "2026-12-22T14:30:00+05:30"
         },
         "TATAELXSI": {
           "central": "NEUTRAL",
@@ -201,18 +201,18 @@
           "bull": null,
           "bear": null,
           "disagrees": false,
-          "ts_ist": "2026-12-22T14:00:00+05:30"
+          "ts_ist": "2026-12-22T14:30:00+05:30"
         },
         "TCS": {
-          "central": "BEARISH",
+          "central": "BULLISH",
           "posture": "NEUTRAL",
           "bull": null,
           "bear": null,
           "disagrees": true,
-          "ts_ist": "2026-12-22T14:00:00+05:30"
+          "ts_ist": "2026-12-22T14:30:00+05:30"
         }
       },
-      "disagreements": 186
+      "disagreements": 209
     },
     "ops_supervisor_summary": {
       "operating_mode": "NORMAL",
@@ -228,9 +228,9 @@
   "preflight": null,
   "session_artifacts": {
     "exists": true,
-    "file_count": 29,
+    "file_count": 31,
     "parquet_files": 0,
-    "latest_mtime_ist": "2026-12-22T14:03:00.445621+05:30"
+    "latest_mtime_ist": "2026-12-22T14:33:00.448964+05:30"
   },
   "live_paper_state": null,
   "post_eval_summary": {
