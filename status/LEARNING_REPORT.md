@@ -1,16 +1,16 @@
 # BharatAlpha AI & ML Live Paper Learning Report
 
-> **Mode**: `TRADING_MODE=PAPER` | `LIVE_ORDERS_ENABLED=false` | **Updated (IST)**: `2026-12-22T15:31:50.665424+05:30`
+> **Mode**: `TRADING_MODE=PAPER` | `LIVE_ORDERS_ENABLED=false` | **Updated (IST)**: `2026-12-23T15:31:11.664814+05:30`
 
 ## Cumulative Summary
 
 | Metric | Value |
 | :--- | :--- |
-| **Sessions Scanned** | `8` |
-| **Total Live Paper Trades** | `20` |
-| **Win Rate** | `10.0%` (`2/20`) |
-| **Cumulative Net PnL (Paper INR)** | `₹-296.67` |
-| **Profit Factor** | `0.023` |
+| **Sessions Scanned** | `9` |
+| **Total Live Paper Trades** | `21` |
+| **Win Rate** | `9.52%` (`2/21`) |
+| **Cumulative Net PnL (Paper INR)** | `₹-318.09` |
+| **Profit Factor** | `0.021` |
 | **ML-Scored Trades** | `10 / 25` (Ready for recalibration: `False`) |
 | **Live ML Brier Score** | `0.15817` (Pred avg: `0.2409`, Actual WR: `0.2`) |
 
@@ -18,14 +18,14 @@
 
 | Side | Trades | Win Rate | Net PnL (INR) | Profit Factor |
 | :--- | :---: | :---: | :---: | :---: |
-| `LONG` | 16 | 12.5% | ₹-199.60 | 0.034 |
+| `LONG` | 17 | 11.76% | ₹-221.02 | 0.031 |
 | `SHORT` | 4 | 0.0% | ₹-97.07 | 0.0 |
 
 ## Performance by Symbol
 
 | Symbol | Trades | Win Rate | Net PnL (INR) | Profit Factor |
 | :--- | :---: | :---: | :---: | :---: |
-| `BIRLACABLE` | 3 | 33.33% | ₹-81.61 | 0.008 |
+| `BIRLACABLE` | 4 | 25.0% | ₹-103.03 | 0.007 |
 | `ITC` | 3 | 0.0% | ₹-40.04 | 0.0 |
 | `RELIANCE` | 4 | 0.0% | ₹-46.99 | 0.0 |
 | `TATAELXSI` | 8 | 12.5% | ₹-105.11 | 0.056 |
@@ -35,7 +35,7 @@
 
 | Bucket | Trades | Win Rate | Net PnL (INR) |
 | :--- | :---: | :---: | :---: |
-| `NO_DAILY_AI_BIAS` | 20 | 10.0% | ₹-296.67 |
+| `NO_DAILY_AI_BIAS` | 21 | 9.52% | ₹-318.09 |
 
 ## Learning Recommendations
 

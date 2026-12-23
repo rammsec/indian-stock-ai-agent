@@ -1,30 +1,30 @@
 {
   "schema_version": "bharatalpha_post_session_learning_v1",
-  "generated_at_ist": "2026-12-22T15:31:50.665424+05:30",
+  "generated_at_ist": "2026-12-23T15:31:11.664814+05:30",
   "trading_mode": "PAPER",
   "live_orders_enabled": false,
-  "sessions_scanned": 8,
-  "total_live_paper_trades": 20,
-  "ledger_newly_recorded_predictions": 0,
-  "ledger_newly_recorded_outcomes": 0,
+  "sessions_scanned": 9,
+  "total_live_paper_trades": 21,
+  "ledger_newly_recorded_predictions": 1,
+  "ledger_newly_recorded_outcomes": 1,
   "ledger_duplicate_predictions_skipped": 20,
   "ledger_duplicate_outcomes_skipped": 20,
   "overall": {
-    "trades": 20,
+    "trades": 21,
     "wins": 2,
-    "win_rate_pct": 10.0,
-    "net_pnl_inr": -296.67,
-    "avg_pnl_inr": -14.83,
-    "profit_factor": 0.023
+    "win_rate_pct": 9.52,
+    "net_pnl_inr": -318.09,
+    "avg_pnl_inr": -15.15,
+    "profit_factor": 0.021
   },
   "by_side": {
     "LONG": {
-      "trades": 16,
+      "trades": 17,
       "wins": 2,
-      "win_rate_pct": 12.5,
-      "net_pnl_inr": -199.6,
-      "avg_pnl_inr": -12.47,
-      "profit_factor": 0.034
+      "win_rate_pct": 11.76,
+      "net_pnl_inr": -221.02,
+      "avg_pnl_inr": -13.0,
+      "profit_factor": 0.031
     },
     "SHORT": {
       "trades": 4,
@@ -37,12 +37,12 @@
   },
   "by_symbol": {
     "BIRLACABLE": {
-      "trades": 3,
+      "trades": 4,
       "wins": 1,
-      "win_rate_pct": 33.33,
-      "net_pnl_inr": -81.61,
-      "avg_pnl_inr": -27.2,
-      "profit_factor": 0.008
+      "win_rate_pct": 25.0,
+      "net_pnl_inr": -103.03,
+      "avg_pnl_inr": -25.76,
+      "profit_factor": 0.007
     },
     "ITC": {
       "trades": 3,
@@ -79,11 +79,11 @@
   },
   "by_exit_reason": {
     "STOP_LOSS_HIT": {
-      "trades": 5,
+      "trades": 6,
       "wins": 0,
       "win_rate_pct": 0.0,
-      "net_pnl_inr": -145.48,
-      "avg_pnl_inr": -29.1,
+      "net_pnl_inr": -166.9,
+      "avg_pnl_inr": -27.82,
       "profit_factor": 0.0
     },
     "TRAILING_STOP_HIT": {
@@ -97,12 +97,12 @@
   },
   "by_daily_ai_alignment": {
     "NO_DAILY_AI_BIAS": {
-      "trades": 20,
+      "trades": 21,
       "wins": 2,
-      "win_rate_pct": 10.0,
-      "net_pnl_inr": -296.67,
-      "avg_pnl_inr": -14.83,
-      "profit_factor": 0.023
+      "win_rate_pct": 9.52,
+      "net_pnl_inr": -318.09,
+      "avg_pnl_inr": -15.15,
+      "profit_factor": 0.021
     }
   },
   "ml_scorer_live_calibration": {
