@@ -57,6 +57,9 @@ class ShadowAIOrchestrator:
         max_workers: int = 2,
         research_dirs: tuple[Path, ...] | list[Path] | None = None,
         session_segment: str = "live",
+        candidate_ml_model_path: Path | None = None,
+        candidate_ml_scorer: Any | None = None,
+        candidate_ml_model_id: str = "setup_scorer_5m_candidate",
     ) -> None:
         self.session_id = session_id
         self.session_segment = session_segment
@@ -67,6 +70,21 @@ class ShadowAIOrchestrator:
 
         self.invocations_path = self.output_dir / "ai_invocations.jsonl"
         self.council_path = self.output_dir / "council_decisions.jsonl"
+        self.candidate_ml_shadow_path = self.output_dir / "candidate_ml_shadow.jsonl"
+        self.candidate_ml_model_id = candidate_ml_model_id
+        self.candidate_ml_model_path = Path(candidate_ml_model_path) if candidate_ml_model_path is not None else None
+        self.candidate_ml_scorer = candidate_ml_scorer
+        self.candidate_ml_sha256: str | None = None
+        self.candidate_ml_load_error: str | None = None
+        if self.candidate_ml_scorer is None and self.candidate_ml_model_path is not None:
+            try:
+                from trader.intelligence.ml_setup_scorer import CausalSetupScorerModel
+
+                _cand = CausalSetupScorerModel.load_json(self.candidate_ml_model_path)
+                self.candidate_ml_scorer = _cand.predict_proba
+                self.candidate_ml_sha256 = _cand.weights_sha256 or _cand.compute_weights_sha256()
+            except Exception as exc:
+                self.candidate_ml_load_error = f"{type(exc).__name__}: {exc}"
 
         self._lock = threading.Lock()
         self._executor = ThreadPoolExecutor(max_workers=max_workers, thread_name_prefix="bharatalpha-shadow-ai")
