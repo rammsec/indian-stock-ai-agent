@@ -301,6 +301,110 @@ class ShadowAIOrchestrator:
             decision_influence="SHADOW_ONLY",
             rejection_reason=error_reason or f"baseline={baseline_action}",
         )
+        if self.candidate_ml_scorer is not None:
+            self._record_candidate_ml_shadow(
+                symbol=symbol,
+                ts_close=ts_close,
+                features=features,
+                baseline_win_prob=win_prob,
+                baseline_model_id=model_id,
+                baseline_action=baseline_action,
+                decision_id=decision_id,
+                bars_count=bars_count,
+                missing_feats=missing_feats,
+            )
+
+    def _record_candidate_ml_shadow(
+        self,
+        *,
+        symbol: str,
+        ts_close: datetime,
+        features: dict[str, Any],
+        baseline_win_prob: float | None,
+        baseline_model_id: str,
+        baseline_action: str,
+        decision_id: str,
+        bars_count: int,
+        missing_feats: list[str],
+    ) -> None:
+        """Score the opt-in candidate ML model strictly in SHADOW_ONLY mode with full error containment."""
+        t0 = time.perf_counter()
+        cand_prob: float | None = None
+        cand_status = "SUCCESS"
+        cand_error: str | None = None
+        try:
+            cand_prob = float(self.candidate_ml_scorer(features))
+        except Exception as exc:
+            cand_status = "ERROR"
+            cand_error = f"{type(exc).__name__}: {exc}"
+        elapsed_ms = round((time.perf_counter() - t0) * 1000.0, 3)
+
+        delta_prob = (
+            round(float(cand_prob) - float(baseline_win_prob), 6)
+            if (cand_prob is not None and baseline_win_prob is not None)
+            else None
+        )
+        shadow_rec = {
+            "session_id": self.session_id,
+            "session_segment": self.session_segment,
+            "timestamp_ist": ts_close.astimezone(IST_TZ).isoformat(),
+            "symbol": symbol,
+            "decision_id": decision_id,
+            "baseline_action": baseline_action,
+            "baseline_model_id": baseline_model_id,
+            "baseline_win_prob": round(float(baseline_win_prob), 6) if baseline_win_prob is not None else None,
+            "candidate_model_id": self.candidate_ml_model_id,
+            "candidate_weights_sha256": self.candidate_ml_sha256,
+            "candidate_win_prob": round(float(cand_prob), 6) if cand_prob is not None else None,
+            "delta_prob": delta_prob,
+            "execution_time_ms": elapsed_ms,
+            "status": cand_status,
+            "error": cand_error,
+            "decision_influence": "SHADOW_ONLY",
+        }
+        try:
+            with self._lock:
+                with self.candidate_ml_shadow_path.open("a", encoding="utf-8") as fh:
+                    fh.write(json.dumps(shadow_rec, default=str) + "\n")
+        except Exception:
+            pass
+
+        cand_rec = (
+            "ERROR"
+            if cand_status != "SUCCESS"
+            else ("FAVORABLE" if (cand_prob is not None and cand_prob >= 0.55) else "UNFAVORABLE")
+        )
+        self._record_event(
+            timestamp_ist=ts_close,
+            instrument=symbol,
+            agent_name=self.candidate_ml_model_id,
+            agent_class="CausalSetupScorerModel",
+            method_called="predict_proba",
+            timeframe="5m_candidate_shadow",
+            invocation_reason="CANDIDATE_ML_SHADOW_SCORING",
+            input_reference=f"1m_bar:{symbol}:{ts_close.isoformat()}",
+            input_provenance={"bars_1m": "LIVE", "model": "CANDIDATE_SHADOW"},
+            input_summary={
+                "model_id": self.candidate_ml_model_id,
+                "bars_count": bars_count,
+                "missing_features": missing_feats,
+            },
+            output_summary={
+                "candidate_win_prob": round(float(cand_prob), 4) if cand_prob is not None else None,
+                "delta_prob": delta_prob,
+            },
+            confidence=cand_prob,
+            recommendation=cand_rec,
+            execution_time_ms=elapsed_ms,
+            status=cand_status,
+            fallback_used=(cand_status != "SUCCESS"),
+            data_quality="PARTIAL" if missing_feats else "COMPLETE",
+            downstream_consumer="ShadowAIOrchestrator.candidate_ml_shadow",
+            consumed_by_downstream=False,
+            decision_id=decision_id,
+            decision_influence="SHADOW_ONLY",
+            rejection_reason=cand_error or f"baseline={baseline_action}",
+        )
 
     # ------------------------------------------------------------------
     # 2. Per-1m-Bar Candle Agent + Per-5m-Bar Full Council Cycle

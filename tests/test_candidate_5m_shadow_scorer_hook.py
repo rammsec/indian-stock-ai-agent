@@ -121,3 +121,38 @@ def test_candidate_shadow_scorer_error_is_contained(tmp_path: Path) -> None:
     assert rows[0]["status"] == "ERROR"
     assert rows[0]["candidate_win_prob"] is None
     assert "RuntimeError" in (rows[0]["error"] or "")
+
+
+def test_real_14_feature_candidate_model_loads_and_scores_15_key_dict(tmp_path: Path) -> None:
+    model_path = Path("models/setup_scorer_5m_candidate.json")
+    assert model_path.exists()
+    orch = ShadowAIOrchestrator(
+        session_id="TEST-REAL-CAND",
+        output_dir=tmp_path,
+        symbols=("TCS",),
+        candidate_ml_model_path=model_path,
+    )
+    try:
+        assert orch.candidate_ml_load_error is None
+        assert orch.candidate_ml_scorer is not None
+        orch.record_ml_score(
+            symbol="TCS",
+            ts_close=datetime(2026, 12, 23, 10, 45, tzinfo=IST_TZ),
+            features=_sample_features(),
+            win_prob=0.38,
+            execution_time_ms=1.1,
+            baseline_action="NONE",
+            decision_id="TCS|REAL|1",
+        )
+    finally:
+        orch.close()
+
+    rows = [
+        json.loads(line)
+        for line in (tmp_path / "candidate_ml_shadow.jsonl").read_text(encoding="utf-8").splitlines()
+    ]
+    assert len(rows) == 1
+    assert rows[0]["status"] == "SUCCESS"
+    assert rows[0]["decision_influence"] == "SHADOW_ONLY"
+    assert 0.0 <= float(rows[0]["candidate_win_prob"]) <= 1.0
+

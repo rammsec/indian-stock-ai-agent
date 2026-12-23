@@ -135,7 +135,6 @@ def _extract_setups(
             "vwap_z_aligned": side_sign * vwap_z,
             "atr_pct_bps": (atr / entry_px) * 10_000.0,
             "body_ratio": abs(float(bar["close"]) - float(bar["open"])) / max(float(bar["high"]) - float(bar["low"]), 1e-6),
-            "mtf_5m_aligned": 1.0,
             "orb_breakout_aligned": 1.0
             if ((side == "BUY" and ov.orb_state == "ORB_BREAKOUT_UP") or (side == "SELL" and ov.orb_state == "ORB_BREAKOUT_DOWN"))
             else 0.0,
@@ -167,21 +166,59 @@ def _extract_setups(
                 break
 
         gross = (exit_px - entry_px) * qty if side == "BUY" else (entry_px - exit_px) * qty
+        realized_friction = (
+            calculate_intraday_costs(price=entry_px, quantity=qty, side=side).total_friction_inr
+            + calculate_intraday_costs(price=exit_px, quantity=qty, side=exit_side).total_friction_inr
+        )
+        net = gross - realized_friction
         last_entry_idx = i
         setups.append({
             "day": day_str,
             "symbol": sym,
             "side": side,
             "gross_pnl": round(gross, 2),
+            "friction_inr": round(realized_friction, 2),
+            "net_pnl": round(net, 2),
             "gross_win": 1 if gross > 0 else 0,
+            "net_win": 1 if net > 0 else 0,
             "features": {k: float(feat.get(k, 0.0)) for k in feature_names},
+            "features_full_15": {**{k: float(feat.get(k, 0.0)) for k in feature_names}, "mtf_5m_aligned": 1.0},
         })
     return setups
 
 
+def _summarize_bucket(rows: list[dict[str, Any]]) -> dict[str, Any]:
+    n = len(rows)
+    if n == 0:
+        return {
+            "trades": 0,
+            "gross_win_rate_pct": 0.0,
+            "net_win_rate_pct": 0.0,
+            "gross_pnl_inr": 0.0,
+            "friction_inr": 0.0,
+            "net_pnl_inr": 0.0,
+            "avg_gross_per_trade_inr": 0.0,
+            "avg_net_per_trade_inr": 0.0,
+        }
+    g = round(sum(r["gross_pnl"] for r in rows), 2)
+    f = round(sum(r["friction_inr"] for r in rows), 2)
+    net = round(sum(r["net_pnl"] for r in rows), 2)
+    return {
+        "trades": n,
+        "gross_win_rate_pct": round(100.0 * sum(r["gross_win"] for r in rows) / n, 1),
+        "net_win_rate_pct": round(100.0 * sum(r["net_win"] for r in rows) / n, 1),
+        "gross_pnl_inr": g,
+        "friction_inr": f,
+        "net_pnl_inr": net,
+        "avg_gross_per_trade_inr": round(g / n, 2),
+        "avg_net_per_trade_inr": round(net / n, 2),
+    }
+
+
 def main() -> None:
     frozen = CausalSetupScorerModel.load_json(WORKSPACE / "models" / "setup_scorer_1m.json")
-    fnames = frozen.feature_names
+    # Drop the constant zero-variance `mtf_5m_aligned` feature from the 5m candidate model
+    fnames = tuple(k for k in frozen.feature_names if k != "mtf_5m_aligned")
 
     all_setups: list[dict[str, Any]] = []
     seen_day_sym: set[tuple[str, str]] = set()
@@ -200,21 +237,38 @@ def main() -> None:
                 seen_day_sym.add(key)
                 all_setups.extend(_extract_setups(grp, sym, str(d), fnames))
 
-    train_setups = [s for s in all_setups if s["day"] <= "2026-11-25"]
+    train_all = [s for s in all_setups if s["day"] <= "2026-11-25"]
     oos_setups = [s for s in all_setups if s["day"] >= "2026-11-26"]
-    if not train_setups or not oos_setups:
-        raise RuntimeError(f"Insufficient setups: train={len(train_setups)}, oos={len(oos_setups)}")
+    if not train_all or not oos_setups:
+        raise RuntimeError(f"Insufficient setups: train={len(train_all)}, oos={len(oos_setups)}")
 
-    y_tr = np.array([s["gross_win"] for s in train_setups], dtype=np.float64)
-    X_tr = np.array([[s["features"][k] for k in fnames] for s in train_setups], dtype=np.float64)
-    means = X_tr.mean(axis=0)
-    stds = X_tr.std(axis=0)
+    # Strictly chronological 80/20 split of training days for out-of-sample Platt calibration
+    train_days_sorted = sorted({s["day"] for s in train_all})
+    split_idx = max(1, int(len(train_days_sorted) * 0.80))
+    fit_days = set(train_days_sorted[:split_idx])
+    cal_days = set(train_days_sorted[split_idx:])
+
+    fit_setups = [s for s in train_all if s["day"] in fit_days]
+    cal_setups = [s for s in train_all if s["day"] in cal_days]
+    if not fit_setups or not cal_setups:
+        raise RuntimeError(f"Insufficient fit/cal split: fit={len(fit_setups)}, cal={len(cal_setups)}")
+
+    y_fit = np.array([s["gross_win"] for s in fit_setups], dtype=np.float64)
+    X_fit = np.array([[s["features"][k] for k in fnames] for s in fit_setups], dtype=np.float64)
+    means = X_fit.mean(axis=0)
+    stds = X_fit.std(axis=0)
     stds_safe = np.where(stds > 1e-9, stds, 1.0)
-    X_tr_norm = (X_tr - means) / stds_safe
-    w, b = _fit_l2_logistic(X_tr_norm, y_tr, l2_reg=2.0, lr=0.08, max_iter=500)
-    pa, pb = _fit_platt_calibration(X_tr_norm @ w + b, y_tr)
+    X_fit_norm = (X_fit - means) / stds_safe
+    w, b = _fit_l2_logistic(X_fit_norm, y_fit, l2_reg=2.0, lr=0.08, max_iter=500)
 
-    # Strictly chronological OOS evaluation on Nov 26 – Dec 23
+    # Fit Platt calibration STRICTLY on held-out chronological calibration days (no in-sample leakage)
+    y_cal = np.array([s["gross_win"] for s in cal_setups], dtype=np.float64)
+    X_cal = np.array([[s["features"][k] for k in fnames] for s in cal_setups], dtype=np.float64)
+    X_cal_norm = (X_cal - means) / stds_safe
+    cal_logits = X_cal_norm @ w + b
+    pa, pb = _fit_platt_calibration(cal_logits, y_cal)
+
+    # Strictly chronological OOS evaluation on Nov 26 – Dec 23 (711 setups)
     candidate = CausalSetupScorerModel(
         feature_names=fnames,
         means=tuple(float(v) for v in means),
@@ -224,11 +278,11 @@ def main() -> None:
         platt_a=float(pa),
         platt_b=float(pb),
         recommended_threshold=0.50,
-        calibration_status="CANDIDATE_5M_GROSS_VALIDATED_OFFLINE",
+        calibration_status="CANDIDATE_5M_GROSS_OOS_PLATT_CALIBRATED",
         strategy_profile="ORB_SWEEP_5M_GROSS_CANDIDATE",
-        train_date_range=(min(s["day"] for s in train_setups), max(s["day"] for s in train_setups)),
+        train_date_range=(min(s["day"] for s in train_all), max(s["day"] for s in train_all)),
         oos_test_date_range=(min(s["day"] for s in oos_setups), max(s["day"] for s in oos_setups)),
-        train_samples=len(train_setups),
+        train_samples=len(train_all),
         oos_samples=len(oos_setups),
         oos_brier_score=0.25,
         oos_baseline_brier=0.25,
@@ -237,15 +291,20 @@ def main() -> None:
         trained_at_ist=datetime.now(IST_TZ).isoformat(),
     )
 
-    y_oos = np.array([s["gross_win"] for s in oos_setups], dtype=np.float64)
-    p_oos = np.array([candidate.predict_proba(s["features"]) for s in oos_setups], dtype=np.float64)
-    base_rate = float(y_tr.mean())
-    base_probs = np.full_like(y_oos, base_rate)
+    y_oos_gross = np.array([s["gross_win"] for s in oos_setups], dtype=np.float64)
+    y_oos_net = np.array([s["net_win"] for s in oos_setups], dtype=np.float64)
+    p_oos_cand = np.array([candidate.predict_proba(s["features"]) for s in oos_setups], dtype=np.float64)
+    p_oos_frozen = np.array([frozen.predict_proba(s["features_full_15"]) for s in oos_setups], dtype=np.float64)
+    base_rate_gross = float(np.array([s["gross_win"] for s in train_all], dtype=np.float64).mean())
+    base_probs_gross = np.full_like(y_oos_gross, base_rate_gross)
 
-    oos_brier = round(float(compute_brier_score(y_oos, p_oos)), 4)
-    oos_base_brier = round(float(compute_brier_score(y_oos, base_probs)), 4)
-    oos_ll = round(float(compute_log_loss(y_oos, p_oos)), 4)
-    oos_auc = round(float(compute_roc_auc(y_oos, p_oos)), 4)
+    oos_brier = round(float(compute_brier_score(y_oos_gross, p_oos_cand)), 4)
+    oos_base_brier = round(float(compute_brier_score(y_oos_gross, base_probs_gross)), 4)
+    oos_ll = round(float(compute_log_loss(y_oos_gross, p_oos_cand)), 4)
+    oos_auc_gross = round(float(compute_roc_auc(y_oos_gross, p_oos_cand)), 4)
+    oos_auc_net = round(float(compute_roc_auc(y_oos_net, p_oos_cand)), 4)
+    frozen_auc_gross = round(float(compute_roc_auc(y_oos_gross, p_oos_frozen)), 4)
+    frozen_auc_net = round(float(compute_roc_auc(y_oos_net, p_oos_frozen)), 4)
 
     final_model = CausalSetupScorerModel(
         feature_names=candidate.feature_names,
@@ -256,7 +315,7 @@ def main() -> None:
         platt_a=candidate.platt_a,
         platt_b=candidate.platt_b,
         recommended_threshold=0.50,
-        calibration_status="CANDIDATE_5M_GROSS_VALIDATED_OFFLINE",
+        calibration_status="CANDIDATE_5M_GROSS_OOS_PLATT_CALIBRATED",
         strategy_profile="ORB_SWEEP_5M_GROSS_CANDIDATE",
         train_date_range=candidate.train_date_range,
         oos_test_date_range=candidate.oos_test_date_range,
@@ -265,32 +324,45 @@ def main() -> None:
         oos_brier_score=oos_brier,
         oos_baseline_brier=oos_base_brier,
         oos_log_loss=oos_ll,
-        oos_roc_auc=oos_auc,
+        oos_roc_auc=oos_auc_gross,
         trained_at_ist=candidate.trained_at_ist,
     )
     final_model.save_json(OUT_MODEL_PATH)
 
-    taken_50 = [s for s, p in zip(oos_setups, p_oos) if p >= 0.50]
-    taken_55 = [s for s, p in zip(oos_setups, p_oos) if p >= 0.55]
-    summary = {
+    comparison = {
         "model_path": str(OUT_MODEL_PATH.relative_to(WORKSPACE)),
-        "train_date_range": list(final_model.train_date_range),
+        "feature_count": len(fnames),
+        "dropped_constant_features": ["mtf_5m_aligned"],
+        "platt_calibration_mode": "STRICT_CHRONOLOGICAL_OOS_SPLIT",
+        "fit_date_range": [min(fit_days), max(fit_days)],
+        "fit_samples": len(fit_setups),
+        "cal_date_range": [min(cal_days), max(cal_days)],
+        "cal_samples": len(cal_setups),
         "oos_test_date_range": list(final_model.oos_test_date_range),
-        "train_samples": final_model.train_samples,
         "oos_samples": final_model.oos_samples,
-        "oos_roc_auc": oos_auc,
-        "oos_brier_score": oos_brier,
-        "oos_baseline_brier": oos_base_brier,
-        "oos_log_loss": oos_ll,
-        "oos_unfiltered_gross_pnl": round(sum(s["gross_pnl"] for s in oos_setups), 2),
-        "oos_thr50_trades": len(taken_50),
-        "oos_thr50_win_rate_pct": round(100.0 * sum(s["gross_win"] for s in taken_50) / max(len(taken_50), 1), 1),
-        "oos_thr50_gross_pnl": round(sum(s["gross_pnl"] for s in taken_50), 2),
-        "oos_thr55_trades": len(taken_55),
-        "oos_thr55_win_rate_pct": round(100.0 * sum(s["gross_win"] for s in taken_55) / max(len(taken_55), 1), 1),
-        "oos_thr55_gross_pnl": round(sum(s["gross_pnl"] for s in taken_55), 2),
+        "platt_params": {"a": round(float(pa), 4), "b": round(float(pb), 4)},
+        "candidate_5m": {
+            "oos_roc_auc_gross": oos_auc_gross,
+            "oos_roc_auc_net": oos_auc_net,
+            "oos_brier_gross": oos_brier,
+            "oos_baseline_brier_gross": oos_base_brier,
+            "oos_log_loss_gross": oos_ll,
+            "thr_0.50": _summarize_bucket([s for s, p in zip(oos_setups, p_oos_cand) if p >= 0.50]),
+            "thr_0.55": _summarize_bucket([s for s, p in zip(oos_setups, p_oos_cand) if p >= 0.55]),
+            "thr_0.60": _summarize_bucket([s for s, p in zip(oos_setups, p_oos_cand) if p >= 0.60]),
+        },
+        "frozen_1m_baseline": {
+            "oos_roc_auc_gross": frozen_auc_gross,
+            "oos_roc_auc_net": frozen_auc_net,
+            "oos_brier_gross": round(float(compute_brier_score(y_oos_gross, p_oos_frozen)), 4),
+            "thr_0.50": _summarize_bucket([s for s, p in zip(oos_setups, p_oos_frozen) if p >= 0.50]),
+            "thr_0.55": _summarize_bucket([s for s, p in zip(oos_setups, p_oos_frozen) if p >= 0.55]),
+        },
+        "unfiltered_5m_all": _summarize_bucket(oos_setups),
     }
-    print(json.dumps(summary, indent=2))
+    comp_out = WORKSPACE / "docs" / "validation" / "2026-12-23_multi_month_learning" / "apples_to_apples_711_net_comparison.json"
+    comp_out.write_text(json.dumps(comparison, indent=2), encoding="utf-8")
+    print(json.dumps(comparison, indent=2))
 
 
 if __name__ == "__main__":
