@@ -138,6 +138,12 @@ def build_cli_parser() -> argparse.ArgumentParser:
     parser.add_argument("--output-dir", type=Path, default=Path("data/live_paper"))
     parser.add_argument("--jsonl-file", type=Path, default=None)
     parser.add_argument("--ml-model", type=Path, default=None, help="Optional CYCLE-022 setup_scorer_1m.json")
+    parser.add_argument(
+        "--candidate-ml-model-path",
+        type=Path,
+        default=None,
+        help="Optional read-only shadow candidate ML model JSON (e.g. models/setup_scorer_5m_candidate.json); logs side-by-side to candidate_ml_shadow.jsonl with zero execution influence",
+    )
     parser.add_argument("--min-ml-prob", type=float, default=None)
     parser.add_argument("--dry-run", action="store_true", help="Validate read-only adapter config and exit")
     parser.add_argument(
@@ -390,6 +396,7 @@ def main(argv: list[str] | None = None) -> int:
             if args.exploration_min_ml_prob is not None and float(args.exploration_min_ml_prob) > 0.0
             else None
         ),
+        candidate_ml_model_path=args.candidate_ml_model_path,
     )
 
     central_instr: AuthorityInstruction | None = None

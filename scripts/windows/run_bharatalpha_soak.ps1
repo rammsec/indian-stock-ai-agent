@@ -57,6 +57,9 @@ param(
     [string]$MlModel = "",
 
     [Parameter()]
+    [string]$CandidateMlModel = "models\setup_scorer_5m_candidate.json",
+
+    [Parameter()]
     [Nullable[double]]$MinMlProb = $null,
 
     [Parameter()]
@@ -447,6 +450,16 @@ print(json.dumps({
 
     if (-not [string]::IsNullOrWhiteSpace($MlModel)) {
         $baseArgs += @("--ml-model", $MlModel)
+    }
+    if (-not [string]::IsNullOrWhiteSpace($CandidateMlModel)) {
+        $resolvedCandModel = if ([System.IO.Path]::IsPathRooted($CandidateMlModel)) {
+            $CandidateMlModel
+        } else {
+            Join-Path $RepoRoot $CandidateMlModel
+        }
+        if (Test-Path -LiteralPath $resolvedCandModel) {
+            $baseArgs += @("--candidate-ml-model-path", $resolvedCandModel)
+        }
     }
     if ($null -ne $MinMlProb) {
         $baseArgs += @("--min-ml-prob", ([string]$MinMlProb))

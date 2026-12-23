@@ -193,6 +193,7 @@ class LivePaperConfig:
     exploration_size_scale: float = 0.5
     exploration_inactivity_minutes: float = 15.0
     exploration_min_ml_win_prob: float | None = 0.30
+    candidate_ml_model_path: Path | None = None
 
 
 @dataclass
@@ -456,6 +457,7 @@ class LivePaperTradingRunner:
                     session_id=_sess_id,
                     output_dir=self.output_dir,
                     symbols=getattr(self.adapter, "symbols", ()),
+                    candidate_ml_model_path=self.config.candidate_ml_model_path,
                 )
             except Exception as _sh_exc:
                 self.shadow_ai = None

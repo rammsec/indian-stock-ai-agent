@@ -6,23 +6,28 @@
 
 ## 1. Candidate Model Artifact
 
-- **Artifact**: `models/setup_scorer_5m_candidate.json`
+- **Artifact**: `models/setup_scorer_5m_candidate.json` (14 features; constant `mtf_5m_aligned` dropped)
 - **Reproducible Trainer**: `scripts/train_candidate_5m_gross_scorer.py`
 - **Universe**: `RELIANCE`, `TCS`, `ITC`, `TATAELXSI`, `BIRLACABLE` (NSE 5m OHLCV bars)
-- **Strictly Chronological Split (Zero Date Overlap)**:
-  - **Train**: `2026-08-20` → `2026-11-25` (`1,645` setups)
+- **Strictly Chronological 3-Way Split (Zero Date Overlap, Out-of-Sample Platt Calibration)**:
+  - **Model Fit**: `2026-08-20` → `2026-11-09` (`1,310` setups)
+  - **Platt Calibration (Held-Out OOS)**: `2026-11-11` → `2026-11-25` (`335` setups; `a=0.9639, b=-0.1411`)
   - **Future OOS Holdout**: `2026-11-26` → `2026-12-23` (`711` setups, 20 trading days)
 
-### Chronological Future OOS Holdout Performance (`2026-11-26` → `2026-12-23`, Gross P&L)
+### Apples-to-Apples 711-Setup Future OOS Comparison (`2026-11-26` → `2026-12-23`, Including Brokerage, Taxes & Slippage)
 
-| Metric | Unfiltered (711 trades) | Candidate `≥ 0.50` (268 trades) | Candidate `≥ 0.55` (136 trades) |
-|---|---:|---:|---:|
-| **OOS ROC-AUC** | — | **0.6561** | **0.6561** |
-| **OOS Brier Score** | 0.2461 (baseline) | **0.2289** | **0.2289** |
-| **OOS Log Loss** | — | **0.6495** | **0.6495** |
-| **Gross Win Rate** | ~44% | **58.2%** | **65.4%** |
-| **Total Gross P&L (₹)** | +1,503.95 | **+2,780.63** | **+1,634.45** |
-| **Avg Gross / Trade (₹)** | +2.12 | **+10.38** (4.9×) | **+12.02** (5.7×) |
+Full JSON: `apples_to_apples_711_net_comparison.json`
+
+| Model / Bucket | Trades | Gross WR | Net WR | Gross P&L (₹) | Friction (₹) | **Net P&L (₹)** | Avg Net / Trade (₹) | OOS AUC (Gross / Net) |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| **Unfiltered 5m All** | 711 | 43.0% | 35.3% | +1,503.95 | 9,070.17 | -7,566.46 | -10.64 | — |
+| **Frozen `setup_scorer_1m` (`≥ 0.50`)** | 2 | 0.0% | 0.0% | -63.06 | 30.20 | -93.27 | -46.63 | 0.5031 / 0.5076 |
+| **Candidate 5m (`≥ 0.50`)** | 178 | 61.2% | 46.1% | +2,108.21 | 2,434.35 | -326.23 | -1.83 | **0.6481 / 0.5891** |
+| **Candidate 5m (`≥ 0.55`)** | **89** | **70.8%** | **50.6%** | **+1,268.70** | 1,248.32 | **+20.33** | **+0.23** | **0.6481 / 0.5891** |
+| **Candidate 5m (`≥ 0.60`)** | 21 | 57.1% | 42.9% | +114.63 | 296.45 | -181.84 | -8.66 | **0.6481 / 0.5891** |
+
+> [!NOTE]
+> Promotion policy: Collect **≥10–15 live shadow sessions** in `candidate_ml_shadow.jsonl` on the Yoga 7i host before any promotion decision.
 
 ## 2. Multi-Month Walk-Forward Validation Reports
 

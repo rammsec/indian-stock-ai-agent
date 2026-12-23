@@ -1,0 +1,99 @@
+{
+  "model_path": "models\\setup_scorer_5m_candidate.json",
+  "feature_count": 14,
+  "dropped_constant_features": [
+    "mtf_5m_aligned"
+  ],
+  "platt_calibration_mode": "STRICT_CHRONOLOGICAL_OOS_SPLIT",
+  "fit_date_range": [
+    "2026-08-20",
+    "2026-11-09"
+  ],
+  "fit_samples": 1310,
+  "cal_date_range": [
+    "2026-11-11",
+    "2026-11-25"
+  ],
+  "cal_samples": 335,
+  "oos_test_date_range": [
+    "2026-11-26",
+    "2026-12-23"
+  ],
+  "oos_samples": 711,
+  "platt_params": {
+    "a": 0.9639,
+    "b": -0.1411
+  },
+  "candidate_5m": {
+    "oos_roc_auc_gross": 0.6481,
+    "oos_roc_auc_net": 0.5891,
+    "oos_brier_gross": 0.2298,
+    "oos_baseline_brier_gross": 0.2461,
+    "oos_log_loss_gross": 0.6515,
+    "thr_0.50": {
+      "trades": 178,
+      "gross_win_rate_pct": 61.2,
+      "net_win_rate_pct": 46.1,
+      "gross_pnl_inr": 2108.21,
+      "friction_inr": 2434.35,
+      "net_pnl_inr": -326.23,
+      "avg_gross_per_trade_inr": 11.84,
+      "avg_net_per_trade_inr": -1.83
+    },
+    "thr_0.55": {
+      "trades": 89,
+      "gross_win_rate_pct": 70.8,
+      "net_win_rate_pct": 50.6,
+      "gross_pnl_inr": 1268.7,
+      "friction_inr": 1248.32,
+      "net_pnl_inr": 20.33,
+      "avg_gross_per_trade_inr": 14.26,
+      "avg_net_per_trade_inr": 0.23
+    },
+    "thr_0.60": {
+      "trades": 21,
+      "gross_win_rate_pct": 57.1,
+      "net_win_rate_pct": 42.9,
+      "gross_pnl_inr": 114.63,
+      "friction_inr": 296.45,
+      "net_pnl_inr": -181.84,
+      "avg_gross_per_trade_inr": 5.46,
+      "avg_net_per_trade_inr": -8.66
+    }
+  },
+  "frozen_1m_baseline": {
+    "oos_roc_auc_gross": 0.5031,
+    "oos_roc_auc_net": 0.5076,
+    "oos_brier_gross": 0.2792,
+    "thr_0.50": {
+      "trades": 2,
+      "gross_win_rate_pct": 0.0,
+      "net_win_rate_pct": 0.0,
+      "gross_pnl_inr": -63.06,
+      "friction_inr": 30.2,
+      "net_pnl_inr": -93.27,
+      "avg_gross_per_trade_inr": -31.53,
+      "avg_net_per_trade_inr": -46.63
+    },
+    "thr_0.55": {
+      "trades": 1,
+      "gross_win_rate_pct": 0.0,
+      "net_win_rate_pct": 0.0,
+      "gross_pnl_inr": -63.06,
+      "friction_inr": 15.27,
+      "net_pnl_inr": -78.34,
+      "avg_gross_per_trade_inr": -63.06,
+      "avg_net_per_trade_inr": -78.34
+    }
+  },
+  "unfiltered_5m_all": {
+    "trades": 711,
+    "gross_win_rate_pct": 43.0,
+    "net_win_rate_pct": 35.3,
+    "gross_pnl_inr": 1503.95,
+    "friction_inr": 9070.17,
+    "net_pnl_inr": -7566.46,
+    "avg_gross_per_trade_inr": 2.12,
+    "avg_net_per_trade_inr": -10.64
+  }
+}
