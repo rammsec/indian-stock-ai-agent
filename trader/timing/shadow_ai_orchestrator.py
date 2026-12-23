@@ -94,6 +94,28 @@ class ShadowAIOrchestrator:
         self._disagreement_count: int = 0
         self._research_windows_done: set[str] = set()
         self._latest_research: dict[str, Any] | None = None
+        self._macro_context: dict[str, Any] | None = None
+
+    def update_macro_context(
+        self,
+        *,
+        nifty_trend: str | None = None,
+        bank_nifty_trend: str | None = None,
+        india_vix: float | None = None,
+        vix_regime: str | None = None,
+        source: str = "LIVE",
+        timestamp_ist: datetime | None = None,
+    ) -> None:
+        """Supply genuine macro index context (NIFTY 50, BANK NIFTY, India VIX) — never stock signals."""
+        with self._lock:
+            self._macro_context = {
+                "nifty_trend": nifty_trend if nifty_trend in ("BULLISH", "BEARISH", "SIDEWAYS") else None,
+                "bank_nifty_trend": bank_nifty_trend if bank_nifty_trend in ("BULLISH", "BEARISH", "SIDEWAYS") else None,
+                "india_vix": float(india_vix) if india_vix is not None else None,
+                "vix_regime": vix_regime if vix_regime in ("LOW", "NORMAL", "HIGH_VOLATILITY") else None,
+                "source": source,
+                "timestamp_ist": (timestamp_ist or datetime.now(IST_TZ)).astimezone(IST_TZ).isoformat(),
+            }
 
     def close(self) -> None:
         """Gracefully shut down the shadow worker pool without blocking EOD."""
@@ -508,10 +530,17 @@ class ShadowAIOrchestrator:
         )
 
         # 4. Real CentralDirectionalAgent.evaluate_intraday()
+        # Use genuine macro index context ONLY when supplied (never manufacture from individual stock signals).
+        mc = self._macro_context or {}
+        mc_src = str(mc.get("source") or "MISSING")
+        eff_nifty = mc.get("nifty_trend") or "SIDEWAYS"
+        eff_bn = mc.get("bank_nifty_trend") or "SIDEWAYS"
+        eff_vix = mc.get("india_vix") if mc.get("india_vix") is not None else 14.0
+        eff_vix_reg = mc.get("vix_regime") or "NORMAL"
         market_intel_provenance = {
-            "nifty_trend": "MISSING",
-            "bank_nifty_trend": "MISSING",
-            "india_vix": "STATIC_DEFAULT",
+            "nifty_trend": mc_src if mc.get("nifty_trend") else "MISSING",
+            "bank_nifty_trend": mc_src if mc.get("bank_nifty_trend") else "MISSING",
+            "india_vix": mc_src if mc.get("india_vix") is not None else "STATIC_DEFAULT",
             "fii_dii_bias": "STATIC_DEFAULT",
         }
         cd_status, cd_res, cd_ms, cd_err = self._run_bounded(
@@ -564,18 +593,22 @@ class ShadowAIOrchestrator:
             )
             if st != "SUCCESS"
         ]
-        # Never manufacture NIFTY / Bank NIFTY index trends from an individual stock's signal.
-        # Genuine index feeds are unavailable in the 5-stock session -> SIDEWAYS + provenance=MISSING.
+        # Genuine macro index feeds when supplied via update_macro_context(); otherwise SIDEWAYS + MISSING.
+        macro_dir = (
+            "BULLISH"
+            if (eff_nifty == "BULLISH" and eff_bn == "BULLISH")
+            else ("BEARISH" if (eff_nifty == "BEARISH" and eff_bn == "BEARISH") else "NEUTRAL")
+        )
         market_intel = MarketIntelligenceMessage(
             timestamp=ts_close,
-            nifty_trend="SIDEWAYS",
-            bank_nifty_trend="SIDEWAYS",
-            india_vix=14.0,
-            vix_regime="NORMAL",
-            advance_decline_ratio=1.0,
+            nifty_trend=eff_nifty,
+            bank_nifty_trend=eff_bn,
+            india_vix=eff_vix,
+            vix_regime=eff_vix_reg,
+            advance_decline_ratio=1.2 if macro_dir == "BULLISH" else (0.8 if macro_dir == "BEARISH" else 1.0),
             fii_dii_bias="NEUTRAL",
-            market_direction="NEUTRAL",
-            confidence=0.0,
+            market_direction=macro_dir,
+            confidence=0.70 if macro_dir != "NEUTRAL" else 0.0,
         )
         co_status, co_res, co_ms, co_err = self._run_bounded(
             lambda: self.council.evaluate_council(market_intel, news_intel=None, session_id=self.session_id)
