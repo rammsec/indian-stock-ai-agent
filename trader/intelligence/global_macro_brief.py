@@ -49,11 +49,14 @@ def _default_yf_fetch(ticker: str) -> tuple[float | None, float | None]:
         import yfinance as yf
 
         hist = yf.Ticker(ticker).history(period="5d", interval="1d")
-        if hist is None or len(hist) < 1:
+        if hist is None or "Close" not in hist.columns:
             return None, None
-        last_close = float(hist["Close"].iloc[-1])
-        if len(hist) >= 2:
-            prev_close = float(hist["Close"].iloc[-2])
+        closes = hist["Close"].dropna()
+        if len(closes) < 1:
+            return None, None
+        last_close = float(closes.iloc[-1])
+        if len(closes) >= 2:
+            prev_close = float(closes.iloc[-2])
             pct = ((last_close - prev_close) / prev_close) * 100.0 if prev_close > 0 else None
         else:
             pct = None
