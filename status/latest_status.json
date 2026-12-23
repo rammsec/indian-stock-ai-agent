@@ -1,14 +1,14 @@
 {
   "schema_version": "bharatalpha_soak_status_v1",
-  "updated_at_ist": "2026-12-23T11:22:39.446004+05:30",
-  "updated_at_local": "2026-12-23T16:52:39.446010+11:00",
+  "updated_at_ist": "2026-12-23T11:52:45.893642+05:30",
+  "updated_at_local": "2026-12-23T17:22:45.894225+11:00",
   "started_at_ist": "2026-12-23T11:22:26.027604+05:30",
   "host": "DESKTOP-SUDH6GV",
   "os": "Windows 11",
   "job_name": "BharatAlpha-ForwardPaperSoak-LongOnly",
   "session_date": "2026-12-23",
-  "phase": "PREFLIGHT_PASS",
-  "heartbeat_seq": 0,
+  "phase": "RUNNING",
+  "heartbeat_seq": 1,
   "trading_mode": "PAPER",
   "live_orders_enabled": false,
   "live_trading_enabled": false,
@@ -27,30 +27,183 @@
   "dry_run": false,
   "wrapper_pid": 32212,
   "exit_code": null,
-  "note": "Stage A preflight passed",
+  "note": "Periodic 30-minute local status heartbeat",
   "runtime_health": {
     "wrapper_process_alive": true,
-    "runner_process_alive": false,
+    "runner_process_alive": true,
     "publisher_process_alive": true,
-    "runner_process_identity_verified": false,
+    "runner_process_identity_verified": true,
     "wrapper_pid": 32212,
-    "runner_pid": null,
-    "publisher_pid": 13844,
+    "runner_pid": 27200,
+    "publisher_pid": 22364,
     "supervisor_health": "ACTIVE",
-    "live_state_present": false,
-    "telemetry_fresh": false,
-    "fresh_ticks_received": false,
-    "ticks_accepted": 0,
-    "bars_1m_evaluated": 0,
+    "live_state_present": true,
+    "telemetry_fresh": true,
+    "fresh_ticks_received": true,
+    "ticks_accepted": 3570,
+    "bars_1m_evaluated": 142,
     "actual_paper_entries": 0,
-    "checkpoint_stage": null,
+    "checkpoint_stage": "AUTONOMOUS_ALLOW_LONG",
     "ml_model_status": "LOADED_FILE_VERIFIED",
     "ml_model_path": "models\\setup_scorer_1m.json",
-    "shadow_council_status": "IDLE_SHADOW",
+    "shadow_council_status": "ACTIVE_SHADOW (8 agents)",
     "shadow_ai_summary": {
-      "agents": {},
-      "latest_council": {},
-      "disagreements": 0
+      "agents": {
+        "candle_timing_agent": {
+          "invocations": 139,
+          "successes": 139,
+          "errors": 0,
+          "instruments": [
+            "BIRLACABLE",
+            "ITC",
+            "RELIANCE",
+            "TATAELXSI",
+            "TCS"
+          ],
+          "last_ist": "2026-12-23T11:52:00+05:30",
+          "status": "ACTIVE"
+        },
+        "technical_agent": {
+          "invocations": 18,
+          "successes": 18,
+          "errors": 0,
+          "instruments": [
+            "BIRLACABLE",
+            "ITC",
+            "RELIANCE",
+            "TATAELXSI",
+            "TCS"
+          ],
+          "last_ist": "2026-12-23T11:50:00+05:30",
+          "status": "ACTIVE"
+        },
+        "microstructure_agent": {
+          "invocations": 18,
+          "successes": 18,
+          "errors": 0,
+          "instruments": [
+            "BIRLACABLE",
+            "ITC",
+            "RELIANCE",
+            "TATAELXSI",
+            "TCS"
+          ],
+          "last_ist": "2026-12-23T11:50:00+05:30",
+          "status": "ACTIVE"
+        },
+        "bull_agent": {
+          "invocations": 18,
+          "successes": 18,
+          "errors": 0,
+          "instruments": [
+            "BIRLACABLE",
+            "ITC",
+            "RELIANCE",
+            "TATAELXSI",
+            "TCS"
+          ],
+          "last_ist": "2026-12-23T11:50:00+05:30",
+          "status": "ACTIVE"
+        },
+        "bear_agent": {
+          "invocations": 18,
+          "successes": 18,
+          "errors": 0,
+          "instruments": [
+            "BIRLACABLE",
+            "ITC",
+            "RELIANCE",
+            "TATAELXSI",
+            "TCS"
+          ],
+          "last_ist": "2026-12-23T11:50:00+05:30",
+          "status": "ACTIVE"
+        },
+        "central_directional_agent": {
+          "invocations": 18,
+          "successes": 18,
+          "errors": 0,
+          "instruments": [
+            "BIRLACABLE",
+            "ITC",
+            "RELIANCE",
+            "TATAELXSI",
+            "TCS"
+          ],
+          "last_ist": "2026-12-23T11:50:00+05:30",
+          "status": "ACTIVE"
+        },
+        "central_market_council": {
+          "invocations": 18,
+          "successes": 18,
+          "errors": 0,
+          "instruments": [
+            "BIRLACABLE",
+            "ITC",
+            "RELIANCE",
+            "TATAELXSI",
+            "TCS"
+          ],
+          "last_ist": "2026-12-23T11:50:00+05:30",
+          "status": "ACTIVE"
+        },
+        "setup_scorer_1m": {
+          "invocations": 44,
+          "successes": 44,
+          "errors": 0,
+          "instruments": [
+            "ITC",
+            "RELIANCE",
+            "TATAELXSI",
+            "TCS"
+          ],
+          "last_ist": "2026-12-23T11:52:00+05:30",
+          "status": "ACTIVE"
+        }
+      },
+      "latest_council": {
+        "BIRLACABLE": {
+          "central": "BULLISH",
+          "posture": "NEUTRAL",
+          "bull": null,
+          "bear": null,
+          "disagrees": true,
+          "ts_ist": "2026-12-23T11:45:00+05:30"
+        },
+        "ITC": {
+          "central": "BULLISH",
+          "posture": "NEUTRAL",
+          "bull": null,
+          "bear": null,
+          "disagrees": true,
+          "ts_ist": "2026-12-23T11:50:00+05:30"
+        },
+        "RELIANCE": {
+          "central": "BULLISH",
+          "posture": "NEUTRAL",
+          "bull": null,
+          "bear": null,
+          "disagrees": true,
+          "ts_ist": "2026-12-23T11:50:00+05:30"
+        },
+        "TATAELXSI": {
+          "central": "BEARISH",
+          "posture": "NEUTRAL",
+          "bull": null,
+          "bear": null,
+          "disagrees": true,
+          "ts_ist": "2026-12-23T11:50:00+05:30"
+        },
+        "TCS": {
+          "central": "BEARISH",
+          "posture": "NEUTRAL",
+          "bull": null,
+          "bear": null,
+          "disagrees": true,
+          "ts_ist": "2026-12-23T11:50:00+05:30"
+        }
+      },
+      "disagreements": 17
     },
     "ops_supervisor_summary": {
       "operating_mode": "NORMAL",
@@ -59,16 +212,54 @@
       "latest_inactivity_classification": null,
       "counterfactual_count": 0
     },
-    "exploration_agent_status": "DISABLED",
-    "exploration_agent_summary": null,
+    "exploration_agent_status": "ACTIVE (executed=1/1)",
+    "exploration_agent_summary": {
+      "agent_version": "paper-exploration-agent-v1",
+      "enabled": true,
+      "status": "ACTIVE",
+      "invocations": 139,
+      "proposals_made": 1,
+      "proposals_executed": 1,
+      "proposals_rejected": 0,
+      "max_entries_per_day": 6,
+      "max_entries_per_symbol": 2,
+      "max_losses_per_symbol_per_day": 1,
+      "size_scale": 0.5,
+      "min_adx": 16.0,
+      "min_reward_to_friction": 2.5,
+      "rr_target": 2.0,
+      "stop_loss_min_pct": 0.0035,
+      "min_atr_pct": 0.001,
+      "min_ml_win_prob": 0.3,
+      "inactivity_relax_minutes": 15.0,
+      "rejection_debounce_minutes": 5.0,
+      "proposals_by_strategy": {
+        "LIQUIDITY_SWEEP_OR_FVG": 1
+      },
+      "latest_proposals": [
+        {
+          "symbol": "BIRLACABLE",
+          "side": "BUY",
+          "strategy_tag": "LIQUIDITY_SWEEP_OR_FVG",
+          "confidence": 0.64,
+          "executed": true,
+          "quantity": 14,
+          "entry_price": 257.9,
+          "ml_win_prob": null,
+          "rejection_reason": null,
+          "ts_ist": "2026-12-23T11:48:00+05:30"
+        }
+      ],
+      "last_eval_ist": "2026-12-23T11:52:00+05:30"
+    },
     "post_session_learning_status": "COMPLETED"
   },
   "preflight": null,
   "session_artifacts": {
     "exists": true,
-    "file_count": 6,
+    "file_count": 14,
     "parquet_files": 0,
-    "latest_mtime_ist": "2026-12-23T11:22:38.114911+05:30"
+    "latest_mtime_ist": "2026-12-23T11:51:59.849993+05:30"
   },
   "live_paper_state": null,
   "post_eval_summary": {
@@ -101,16 +292,6 @@
     "ready_for_recalibration": false
   },
   "recent_log_tail": [
-    "[2026-12-23 16:49:21 +11:00] [INFO] Restored normal Windows sleep state (ES_CONTINUOUS).",
-    "[2026-12-23 16:52:26 +11:00] [INFO] BharatAlpha Forward Soak Wrapper started. IST=2026-12-23T11:22:26.027604+05:30 Date=2026-12-23 Provider=upstox Profile=ORB_BREAKOUT ObservationOnly=False",
-    "[2026-12-23 16:52:26 +11:00] [INFO] Reversible sleep guard enabled (SetThreadExecutionState ES_CONTINUOUS | ES_SYSTEM_REQUIRED).",
-    "[2026-12-23 16:52:26 +11:00] [INFO] Loaded encrypted DPAPI broker credentials into process environment (values redacted).",
-    "[2026-12-23 16:52:36 +11:00] [STATUS] Status report [STARTING -> local+telemetry/yoga7i-status]: {\"status\": \"OK\", \"branch\": \"telemetry/yoga7i-status\", \"worktree_dir\": \"C:\\\\Users\\\\ramak\\\\AppData\\\\Local\\\\BharatAlpha\\\\telemetry-worktree\", \"committed\": true, \"commit_sha\": \"9d34e33\", \"pushed\": true, \"phase\": \"STARTING\", \"updated_at_ist\": \"2026-12-23T11:22:30.987076+05:30\", \"local\": {\"local_status_dir\": \"C:\\\\Users\\\\ramak\\\\Projects\\\\indian-stock-ai-agent\\\\data\\\\forward_soak\\\\2026-12-23\\\\status\", \"latest_json\": \"C:\\\\Users\\\\ramak\\\\Projects\\\\indian-stock-ai-agent\\\\data\\\\forward_soak\\\\2026-12-23\\\\status\\\\LATEST_STATUS.json\", \"latest_md\": \"C:\\\\Users\\\\ramak\\\\Projects\\\\indian-stock-ai-agent\\\\data\\\\forward_soak\\\\2026-12-23\\\\status\\\\LATEST_STATUS.md\", \"timestamped_json\": \"C:\\\\Users\\\\ramak\\\\Projects\\\\indian-stock-ai-agent\\\\data\\\\forward_soak\\\\2026-12-23\\\\status\\\\status_20261223_112231_IST.json\", \"timestamped_md\": \"C:\\\\Users\\\\ramak\\\\Projects\\\\indian-stock-ai-agent\\\\data\\\\forward_soak\\\\2026-12-23\\\\status\\\\status_20261223_112231_IST.md\", \"monitor_log\": \"C:\\\\Users\\\\ramak\\\\Projects\\\\indian-stock-ai-agent\\\\data\\\\forward_soak\\\\2026-12-23\\\\status\\\\monitor.log\"}}",
-    "[2026-12-23 16:52:36 +11:00] [INFO] Running Stage A preflight check (--preflight-only)...",
-    "[2026-12-23 16:52:38 +11:00] [PREFLIGHT] {",
-    "[2026-12-23 16:52:38 +11:00] [PREFLIGHT]   \"passed\": true,",
-    "[2026-12-23 16:52:38 +11:00] [PREFLIGHT]   \"session_date\": \"2026-12-23\",",
-    "[2026-12-23 16:52:38 +11:00] [PREFLIGHT]   \"checked_at_ist\": \"2026-12-23T11:22:37.887608+05:30\",",
     "[2026-12-23 16:52:38 +11:00] [PREFLIGHT]   \"checks\": {",
     "[2026-12-23 16:52:38 +11:00] [PREFLIGHT]     \"live_trading_disabled\": true,",
     "[2026-12-23 16:52:38 +11:00] [PREFLIGHT]     \"timezone_ist_valid\": true,",
@@ -125,6 +306,16 @@
     "[2026-12-23 16:52:38 +11:00] [PREFLIGHT]   },",
     "[2026-12-23 16:52:38 +11:00] [PREFLIGHT]   \"failure_reasons\": []",
     "[2026-12-23 16:52:38 +11:00] [PREFLIGHT] }",
-    "[2026-12-23 16:52:38 +11:00] [INFO] Stage A preflight PASSED."
+    "[2026-12-23 16:52:38 +11:00] [INFO] Stage A preflight PASSED.",
+    "[2026-12-23 16:52:44 +11:00] [STATUS] Status report [PREFLIGHT_PASS -> local+telemetry/yoga7i-status]: {\"status\": \"OK\", \"branch\": \"telemetry/yoga7i-status\", \"worktree_dir\": \"C:\\\\Users\\\\ramak\\\\AppData\\\\Local\\\\BharatAlpha\\\\telemetry-worktree\", \"committed\": true, \"commit_sha\": \"008e614\", \"pushed\": true, \"phase\": \"PREFLIGHT_PASS\", \"updated_at_ist\": \"2026-12-23T11:22:39.446004+05:30\", \"local\": {\"local_status_dir\": \"C:\\\\Users\\\\ramak\\\\Projects\\\\indian-stock-ai-agent\\\\data\\\\forward_soak\\\\2026-12-23\\\\status\", \"latest_json\": \"C:\\\\Users\\\\ramak\\\\Projects\\\\indian-stock-ai-agent\\\\data\\\\forward_soak\\\\2026-12-23\\\\status\\\\LATEST_STATUS.json\", \"latest_md\": \"C:\\\\Users\\\\ramak\\\\Projects\\\\indian-stock-ai-agent\\\\data\\\\forward_soak\\\\2026-12-23\\\\status\\\\LATEST_STATUS.md\", \"timestamped_json\": \"C:\\\\Users\\\\ramak\\\\Projects\\\\indian-stock-ai-agent\\\\data\\\\forward_soak\\\\2026-12-23\\\\status\\\\status_20261223_112239_IST.json\", \"timestamped_md\": \"C:\\\\Users\\\\ramak\\\\Projects\\\\indian-stock-ai-agent\\\\data\\\\forward_soak\\\\2026-12-23\\\\status\\\\status_20261223_112239_IST.md\", \"monitor_log\": \"C:\\\\Users\\\\ramak\\\\Projects\\\\indian-stock-ai-agent\\\\data\\\\forward_soak\\\\2026-12-23\\\\status\\\\monitor.log\"}}",
+    "[2026-12-23 16:52:44 +11:00] [STATUS] Started background 30-min status monitor (PID=23032, mode=local+telemetry/yoga7i-status).",
+    "[2026-12-23 16:52:44 +11:00] [INFO] Launching autonomous paper session (LONG 09:30-14:45 IST, SHORT 09:30-14:00 IST)...",
+    "[2026-12-23 16:52:46 +11:00] [SESSION] {\"ts_ist\": \"2026-12-23T11:22:46.376625+05:30\", \"event\": \"upstox_ws_authorized\", \"trading_mode\": \"PAPER\", \"live_orders_enabled\": false, \"ws_uri_redacted\": \"wss://wsfeeder-api.upstox.com/market-data-feeder/v3/upstox-developer-api/feeds?requestId=[REDACTED]&code=[REDACTED]",
+    "[2026-12-23 16:52:46 +11:00] [SESSION] {\"ts_ist\": \"2026-12-23T11:22:46.376843+05:30\", \"event\": \"upstox_auth_validated\", \"trading_mode\": \"PAPER\", \"live_orders_enabled\": false, \"user_id_masked\": \"ANALYTICS_TOKEN\", \"exchanges\": [\"NSE\"], \"is_active\": true, \"auth_mode\": \"analytics_ws_authorize_fallback\"}",
+    "[2026-12-23 16:52:47 +11:00] [SESSION] {\"ts_ist\": \"2026-12-23T11:22:47.932469+05:30\", \"event\": \"upstox_instrument_master_loaded\", \"trading_mode\": \"PAPER\", \"live_orders_enabled\": false, \"nse_eq_count\": 2828, \"ambiguous_symbol_count\": 0, \"source_url\": \"https://assets.upstox.com/market-quote/instruments/exchange/NSE.json.gz\"}",
+    "[2026-12-23 16:52:48 +11:00] [SESSION] {\"ts_ist\": \"2026-12-23T11:22:48.177179+05:30\", \"event\": \"upstox_ws_authorized\", \"trading_mode\": \"PAPER\", \"live_orders_enabled\": false, \"ws_uri_redacted\": \"wss://wsfeeder-api.upstox.com/market-data-feeder/v3/upstox-developer-api/feeds?requestId=[REDACTED]&code=[REDACTED]",
+    "[2026-12-23 16:52:48 +11:00] [SESSION] {\"ts_ist\": \"2026-12-23T11:22:48.876066+05:30\", \"event\": \"upstox_ws_connected\", \"trading_mode\": \"PAPER\", \"live_orders_enabled\": false, \"attempt\": 1, \"symbols\": [\"RELIANCE\", \"TCS\", \"ITC\", \"TATAELXSI\", \"BIRLACABLE\"]}",
+    "[2026-12-23 16:52:48 +11:00] [SESSION] {\"ts_ist\": \"2026-12-23T11:22:48.876681+05:30\", \"event\": \"upstox_ws_subscribed\", \"trading_mode\": \"PAPER\", \"live_orders_enabled\": false, \"mode\": \"full\", \"instrument_count\": 5, \"instrument_keys\": [\"NSE_EQ|INE002A01018\", \"NSE_EQ|INE467B01029\", \"NSE_EQ|INE154A01025\", \"NSE_EQ|INE670A01012\", \"NSE_EQ|INE800A01015\"]}",
+    "[2026-12-23 16:52:48 +11:00] [SESSION] {\"ts_ist\": \"2026-12-23T11:22:48.877020+05:30\", \"event\": \"upstox_market_info\", \"trading_mode\": \"PAPER\", \"live_orders_enabled\": false, \"segment_status\": {\"BCD_FO\": \"NORMAL_OPEN\", \"BSE_INDEX\": \"NORMAL_OPEN\", \"NSE_COM\": \"NORMAL_OPEN\", \"BSE_EQ\": \"NORMAL_OPEN\", \"MCX_FO\": \"NORMAL_OPEN\", \"NCD_FO\": \"NORMAL_OPEN\", \"MCX_INDEX\": \"NORMAL_OPEN\", \"NSE_EG\": \"NORMAL_OPEN\", \"NSE_EQ\": \"NORMAL_OPEN\", \"BSE_FO\": \"NORMAL_OPEN\", \"US_EQ\": \"NORMAL_CLOSE\", \"NSE_INDEX\": \"NORMAL_OPEN\", \"NSE_FO\": \"NORMAL_OPEN\"}}"
   ]
 }
