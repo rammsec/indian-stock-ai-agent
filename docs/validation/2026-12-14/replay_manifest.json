@@ -1,0 +1,81 @@
+{
+  "execution_mode": "OFFLINE_REPLAY",
+  "session_date": "2026-12-14",
+  "branch": "feat/real-multi-agent-shadow-intelligence",
+  "base_commit": "2b8f530",
+  "segment_replayed": "restarted_session_1441_1530_IST",
+  "pre_restart_backup_note": "Pre-restart session (09:10-14:38 IST, 35,964 ticks, 1,572 1m bars) was stopped before EOD flush; its checkpoints and logs are preserved separately in data/forward_soak/2026-12-14_pre_restart_backup/ and NOT bridged with the restarted segment.",
+  "local_raw_data_retained": true,
+  "symbols": {
+    "RELIANCE": {
+      "bars_1m_file": "data\\forward_soak\\2026-12-14\\ticks\\RELIANCE\\2026-12-14\\bars_1m.parquet",
+      "bars_1m_sha256": "79b55b380667f41f0a72567b466e9ecda307e6934ceed33285b53215f4e9cf13",
+      "bars_1m_bytes": 9096,
+      "bars_1m_count": 49,
+      "bars_1m_first_ist": "2026-12-14 14:42:00+05:30",
+      "bars_1m_last_ist": "2026-12-14 15:30:00+05:30",
+      "bars_1m_duplicates": 0,
+      "bars_5m_file": "data\\forward_soak\\2026-12-14\\ticks\\RELIANCE\\2026-12-14\\bars_5m.parquet",
+      "bars_5m_sha256": "6ae55ecb0e4ec5191e7c5e007710c3c9840de0694b3116f647324d3e68401736",
+      "bars_5m_count": 10,
+      "raw_ticks_count": 1908,
+      "raw_ticks_sha256": "d930254a7659dd9e66353e12f96367a24f97076ad7f0d435d6ec4c4f5ee47758"
+    },
+    "TCS": {
+      "bars_1m_file": "data\\forward_soak\\2026-12-14\\ticks\\TCS\\2026-12-14\\bars_1m.parquet",
+      "bars_1m_sha256": "f2c7a7a71a5b9837aa83d56336897f03d9d1de77c56cfb97b75a7c26d4628c47",
+      "bars_1m_bytes": 9394,
+      "bars_1m_count": 49,
+      "bars_1m_first_ist": "2026-12-14 14:42:00+05:30",
+      "bars_1m_last_ist": "2026-12-14 15:30:00+05:30",
+      "bars_1m_duplicates": 0,
+      "bars_5m_file": "data\\forward_soak\\2026-12-14\\ticks\\TCS\\2026-12-14\\bars_5m.parquet",
+      "bars_5m_sha256": "25e6350635b2b9c0bb536fc95ccce6b32126376990022ff79d3f6d3fb91f8bbb",
+      "bars_5m_count": 10,
+      "raw_ticks_count": 2328,
+      "raw_ticks_sha256": "94d0551633859fe297cdc5b536006df4a24288734be009bf991da712c7f3442d"
+    },
+    "ITC": {
+      "bars_1m_file": "data\\forward_soak\\2026-12-14\\ticks\\ITC\\2026-12-14\\bars_1m.parquet",
+      "bars_1m_sha256": "3c7e141378e19dc73bbff47879ce3db5e764a15797d8147145d09e61842a9396",
+      "bars_1m_bytes": 9009,
+      "bars_1m_count": 50,
+      "bars_1m_first_ist": "2026-12-14 14:41:00+05:30",
+      "bars_1m_last_ist": "2026-12-14 15:30:00+05:30",
+      "bars_1m_duplicates": 0,
+      "bars_5m_file": "data\\forward_soak\\2026-12-14\\ticks\\ITC\\2026-12-14\\bars_5m.parquet",
+      "bars_5m_sha256": "c3758cfc07500c5171d83b71e8c9ef2f6676c3a97cb6f3caed676420aa832a29",
+      "bars_5m_count": 10,
+      "raw_ticks_count": 645,
+      "raw_ticks_sha256": "d037e484168459af56a4562df6edfb9b29123716beac473dc4cc130a6d34fafd"
+    },
+    "TATAELXSI": {
+      "bars_1m_file": "data\\forward_soak\\2026-12-14\\ticks\\TATAELXSI\\2026-12-14\\bars_1m.parquet",
+      "bars_1m_sha256": "29828cf629660752b8e875df00b77bb7dbf2c3b3080b7712f5ede445e9f4c8ee",
+      "bars_1m_bytes": 9356,
+      "bars_1m_count": 49,
+      "bars_1m_first_ist": "2026-12-14 14:42:00+05:30",
+      "bars_1m_last_ist": "2026-12-14 15:30:00+05:30",
+      "bars_1m_duplicates": 0,
+      "bars_5m_file": "data\\forward_soak\\2026-12-14\\ticks\\TATAELXSI\\2026-12-14\\bars_5m.parquet",
+      "bars_5m_sha256": "65bba59a6cb46529342b86982cfd9718d8284b7fc8b15de1ace7f189b576c233",
+      "bars_5m_count": 10,
+      "raw_ticks_count": 948,
+      "raw_ticks_sha256": "6dbe24ba6e0f5b6f1425aa5589409e1b52611e75c4c6c256356de636937387bc"
+    },
+    "BIRLACABLE": {
+      "bars_1m_file": "data\\forward_soak\\2026-12-14\\ticks\\BIRLACABLE\\2026-12-14\\bars_1m.parquet",
+      "bars_1m_sha256": "cde6db916f40050ba879578081dd743648f825f5a5c9b960bafcd5b8e2d386f1",
+      "bars_1m_bytes": 9240,
+      "bars_1m_count": 49,
+      "bars_1m_first_ist": "2026-12-14 14:41:00+05:30",
+      "bars_1m_last_ist": "2026-12-14 15:30:00+05:30",
+      "bars_1m_duplicates": 0,
+      "bars_5m_file": "data\\forward_soak\\2026-12-14\\ticks\\BIRLACABLE\\2026-12-14\\bars_5m.parquet",
+      "bars_5m_sha256": "0e3318768425315d0f7bf15eb68394fcfab9124e2d0bd6e9a00d3bc6a0321d2b",
+      "bars_5m_count": 10,
+      "raw_ticks_count": 281,
+      "raw_ticks_sha256": "64e365c4077cc8b1bf295f73a9163a7d90dda1ce05aaea01e8ecafdf6145f1dc"
+    }
+  }
+}

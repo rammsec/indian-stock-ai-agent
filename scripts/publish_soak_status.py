@@ -232,6 +232,9 @@ def build_status_payload(
     log_file: Path | None,
     preflight_json_path: Path | None = None,
     pid: int | None = None,
+    wrapper_pid: int | None = None,
+    runner_pid: int | None = None,
+    publisher_pid: int | None = None,
     exit_code: int | None = None,
     observation_only: bool = False,
     dry_run: bool = False,
@@ -245,6 +248,7 @@ def build_status_payload(
     now_local = datetime.now().astimezone()
 
     live_state_raw = _safe_load_json(session_dir / "live_paper_state.json") if session_dir else None
+    checkpoint_raw = _safe_load_json(session_dir / "session_checkpoint.json") if session_dir else None
     post_eval_raw = (
         _safe_load_json(soak_root / "forward_evaluation_report.json") if soak_root else None
     )
@@ -255,23 +259,183 @@ def build_status_payload(
     live_summary = _extract_live_state_summary(live_state_raw)
     session_artifacts = _summarize_session_dir(session_dir)
 
-    ticks_accepted = int((live_summary or {}).get("ticks_accepted") or 0)
-    bars_1m = int((live_summary or {}).get("bars_1m_evaluated") or 0)
-    pid_alive = _is_pid_alive(pid) if pid else False
+    if live_summary is not None:
+        ticks_accepted = int(live_summary.get("ticks_accepted") or 0)
+        bars_1m = int(live_summary.get("bars_1m_evaluated") or 0)
+    elif isinstance(checkpoint_raw, dict):
+        ticks_accepted = int(checkpoint_raw.get("ticks_observed") or 0)
+        bars_1m = int(checkpoint_raw.get("completed_1m_bars") or 0)
+    else:
+        ticks_accepted = 0
+        bars_1m = 0
+
+    ai_shadow_summary: dict[str, Any] = {"agents": {}, "latest_council": {}, "disagreements": 0}
+    if session_dir is not None:
+        inv_path = session_dir / "ai_invocations.jsonl"
+        if inv_path.exists():
+            try:
+                for raw_line in inv_path.read_text(encoding="utf-8", errors="replace").splitlines():
+                    if not raw_line.strip():
+                        continue
+                    ev = json.loads(raw_line)
+                    ag = str(ev.get("agent_name") or "unknown")
+                    st = ai_shadow_summary["agents"].setdefault(
+                        ag, {"invocations": 0, "successes": 0, "errors": 0, "instruments": set(), "last_ist": None}
+                    )
+                    st["invocations"] += 1
+                    if ev.get("status") == "SUCCESS":
+                        st["successes"] += 1
+                    else:
+                        st["errors"] += 1
+                    inst = ev.get("instrument")
+                    if inst and inst != "*":
+                        st["instruments"].add(inst)
+                    st["last_ist"] = ev.get("timestamp_ist")
+                for st in ai_shadow_summary["agents"].values():
+                    st["instruments"] = sorted(st["instruments"])
+                    st["status"] = "ACTIVE" if st["successes"] > 0 else "DEGRADED"
+            except Exception:
+                pass
+        co_path = session_dir / "council_decisions.jsonl"
+        if co_path.exists():
+            try:
+                for raw_line in co_path.read_text(encoding="utf-8", errors="replace").splitlines():
+                    if not raw_line.strip():
+                        continue
+                    rec = json.loads(raw_line)
+                    inst = str(rec.get("instrument") or "")
+                    if inst:
+                        ai_shadow_summary["latest_council"][inst] = {
+                            "central": rec.get("central_recommendation"),
+                            "posture": rec.get("council_posture"),
+                            "bull": rec.get("bull_score"),
+                            "bear": rec.get("bear_score"),
+                            "disagrees": rec.get("disagrees_with_baseline"),
+                            "ts_ist": rec.get("timestamp_ist"),
+                        }
+                    if rec.get("disagrees_with_baseline"):
+                        ai_shadow_summary["disagreements"] += 1
+            except Exception:
+                pass
+
+    active_agent_count = sum(1 for v in ai_shadow_summary["agents"].values() if v.get("status") == "ACTIVE")
+
+    ops_summary: dict[str, Any] = {
+        "operating_mode": "NORMAL",
+        "recovery_attempts": 0,
+        "inactivity_reviews": 0,
+        "latest_inactivity_classification": None,
+        "counterfactual_count": 0,
+    }
+    if session_dir is not None:
+        inc_path = session_dir / "ops_incidents.jsonl"
+        if inc_path.exists():
+            try:
+                inc_lines = [json.loads(l) for l in inc_path.read_text(encoding="utf-8", errors="replace").splitlines() if l.strip()]
+                ops_summary["recovery_attempts"] = len(inc_lines)
+                if inc_lines:
+                    ops_summary["operating_mode"] = inc_lines[-1].get("operating_mode", "NORMAL")
+            except Exception:
+                pass
+        inact_path = session_dir / "inactivity_reviews.jsonl"
+        if inact_path.exists():
+            try:
+                inact_lines = [json.loads(l) for l in inact_path.read_text(encoding="utf-8", errors="replace").splitlines() if l.strip()]
+                ops_summary["inactivity_reviews"] = len(inact_lines)
+                if inact_lines:
+                    ops_summary["latest_inactivity_classification"] = inact_lines[-1].get("classification")
+            except Exception:
+                pass
+        cf_path = session_dir / "counterfactual_recommendations.jsonl"
+        if cf_path.exists():
+            try:
+                ops_summary["counterfactual_count"] = sum(
+                    1 for l in cf_path.read_text(encoding="utf-8", errors="replace").splitlines() if l.strip()
+                )
+            except Exception:
+                pass
+
+    telemetry_fresh = False
+    if isinstance(checkpoint_raw, dict) and checkpoint_raw.get("saved_at_ist"):
+        try:
+            saved_dt = datetime.fromisoformat(str(checkpoint_raw["saved_at_ist"]))
+            telemetry_fresh = (now_ist - saved_dt.astimezone(IST_TZ)).total_seconds() <= 600.0
+        except Exception:
+            telemetry_fresh = False
+    elif live_summary is not None:
+        telemetry_fresh = True
+
+    eff_wrapper_pid = wrapper_pid if wrapper_pid is not None else pid
+    eff_runner_pid = runner_pid
+    if eff_runner_pid is None and soak_root is not None:
+        lock_file = soak_root / "bharatalpha_soak.lock"
+        if lock_file.exists():
+            try:
+                raw_lock = lock_file.read_text(encoding="utf-8").strip()
+                if raw_lock.isdigit():
+                    eff_runner_pid = int(raw_lock)
+            except Exception:
+                pass
+    eff_publisher_pid = publisher_pid if publisher_pid is not None else os.getpid()
+
+    wrapper_alive = _is_pid_alive(eff_wrapper_pid) if eff_wrapper_pid else False
+    # Never infer runner_process_alive solely from wrapper_pid!
+    runner_alive = _is_pid_alive(eff_runner_pid) if eff_runner_pid else False
+    publisher_alive = _is_pid_alive(eff_publisher_pid) if eff_publisher_pid else True
+    runner_identity_verified = bool(runner_alive and eff_runner_pid is not None and eff_runner_pid != eff_wrapper_pid)
+
+    supervisor_health = "ACTIVE" if ops_summary["operating_mode"] == "NORMAL" else "DEGRADED"
+    if session_dir is not None and (session_dir / "ops_incidents.jsonl").exists():
+        try:
+            raw_incs = [
+                json.loads(l)
+                for l in (session_dir / "ops_incidents.jsonl").read_text(encoding="utf-8", errors="replace").splitlines()
+                if l.strip()
+            ]
+            if any(r.get("code") == "SUPERVISOR_UNAVAILABLE" for r in raw_incs):
+                supervisor_health = "UNAVAILABLE"
+            elif raw_incs and raw_incs[-1].get("supervisor_health"):
+                supervisor_health = str(raw_incs[-1]["supervisor_health"])
+        except Exception:
+            pass
+
     ml_status = (
         "LOADED_FILE_VERIFIED"
         if (ml_model_path is not None and ml_model_path.exists() and ml_model_path.is_file())
         else ("MISSING_FILE" if ml_model_path is not None else "NOT_CONFIGURED")
     )
+    exploration_summary = (
+        _safe_load_json(session_dir / "paper_exploration_summary.json") if session_dir else None
+    )
+    exploration_status = (
+        f"ACTIVE (executed={exploration_summary.get('proposals_executed', 0)}/{exploration_summary.get('proposals_made', 0)})"
+        if isinstance(exploration_summary, dict) and exploration_summary.get("enabled")
+        else "DISABLED"
+    )
+
     runtime_health: dict[str, Any] = {
-        "runner_process_alive": pid_alive,
-        "live_state_present": live_summary is not None,
+        "wrapper_process_alive": wrapper_alive,
+        "runner_process_alive": runner_alive,
+        "publisher_process_alive": publisher_alive,
+        "runner_process_identity_verified": runner_identity_verified,
+        "wrapper_pid": eff_wrapper_pid,
+        "runner_pid": eff_runner_pid,
+        "publisher_pid": eff_publisher_pid,
+        "supervisor_health": supervisor_health,
+        "live_state_present": (live_summary is not None) or (checkpoint_raw is not None),
+        "telemetry_fresh": telemetry_fresh,
         "fresh_ticks_received": ticks_accepted > 0,
         "ticks_accepted": ticks_accepted,
         "bars_1m_evaluated": bars_1m,
+        "actual_paper_entries": int((live_summary or checkpoint_raw or {}).get("trade_count") or 0),
+        "checkpoint_stage": (checkpoint_raw or {}).get("stage") if isinstance(checkpoint_raw, dict) else None,
         "ml_model_status": ml_status,
         "ml_model_path": str(ml_model_path) if ml_model_path else None,
-        "shadow_council_status": "DEFERRED_TO_P1_POST_MONDAY",
+        "shadow_council_status": f"ACTIVE_SHADOW ({active_agent_count} agents)" if active_agent_count > 0 else "IDLE_SHADOW",
+        "shadow_ai_summary": ai_shadow_summary,
+        "ops_supervisor_summary": ops_summary,
+        "exploration_agent_status": exploration_status,
+        "exploration_agent_summary": exploration_summary,
         "post_session_learning_status": "COMPLETED" if learning_digest_raw else "PENDING_POST_SESSION",
     }
 
@@ -708,6 +872,9 @@ def build_cli_parser() -> argparse.ArgumentParser:
     parser.add_argument("--log-file", type=Path, default=None)
     parser.add_argument("--preflight-json", type=Path, default=None)
     parser.add_argument("--pid", type=int, default=None)
+    parser.add_argument("--wrapper-pid", type=int, default=None)
+    parser.add_argument("--runner-pid", type=int, default=None)
+    parser.add_argument("--publisher-pid", type=int, default=None)
     parser.add_argument("--exit-code", type=int, default=None)
     parser.add_argument("--started-at-ist", type=str, default=None)
     parser.add_argument("--note", type=str, default="")
@@ -768,6 +935,9 @@ def main(argv: list[str] | None = None) -> int:
             log_file=args.log_file,
             preflight_json_path=args.preflight_json,
             pid=args.pid,
+            wrapper_pid=args.wrapper_pid,
+            runner_pid=args.runner_pid,
+            publisher_pid=args.publisher_pid,
             exit_code=args.exit_code,
             observation_only=args.observation_only,
             dry_run=args.dry_run,

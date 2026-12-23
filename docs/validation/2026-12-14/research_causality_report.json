@@ -1,0 +1,46 @@
+{
+  "execution_mode": "OFFLINE_REPLAY",
+  "research_files_checked": [
+    {
+      "file": "data\\predictions\\latest_predictions.json",
+      "sha256": "b46e35c2dd00b7a65ec36b215d355c228f5b64defcbb3996a31c9fdc0acf77a4",
+      "bytes": 64432
+    },
+    {
+      "file": "data\\predictions\\phase5_intelligence.json",
+      "sha256": "96aef05e3b5d5f702563520964c5d6b615c0bb8e5e68777e9177a4dd555d35ec",
+      "bytes": 239689
+    }
+  ],
+  "latest_research_assessment": {
+    "timestamp_ist": "2026-12-14T14:42:00+05:30",
+    "status": "STALE_RESEARCH",
+    "symbols_requested": [
+      "RELIANCE",
+      "TCS",
+      "ITC",
+      "TATAELXSI",
+      "BIRLACABLE"
+    ],
+    "symbols_covered": [
+      "BIRLACABLE",
+      "ITC",
+      "RELIANCE",
+      "TATAELXSI",
+      "TCS"
+    ],
+    "source_files": [
+      "C:\\Users\\ramak\\Projects\\indian-stock-ai-agent\\data\\forward_soak\\2026-12-14_v2_actual_1m_replay\\copied_research\\phase5_intelligence.json",
+      "C:\\Users\\ramak\\Projects\\indian-stock-ai-agent\\data\\forward_soak\\2026-12-14_v2_actual_1m_replay\\copied_research\\latest_predictions.json"
+    ],
+    "latest_artefact_ts_ist": "2026-11-20T17:29:48.155332+05:30",
+    "age_hours": 573.2,
+    "extracted_context": {
+      "market_regime": "Weak Bull"
+    },
+    "missing_symbols": [],
+    "rejected_artefacts": [],
+    "execution_time_ms": 32.452
+  },
+  "strict_causality_enforced": true
+}

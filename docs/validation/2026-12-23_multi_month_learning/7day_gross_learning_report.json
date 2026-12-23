@@ -1,0 +1,244 @@
+{
+  "mode": "OFFLINE_CAUSAL_WALKFORWARD_GROSS_LEARNING_RUNNER",
+  "brokerage_ignored_in_objective": true,
+  "baseline_no_learning": {
+    "total_trades": 49,
+    "total_gross_wins": 22,
+    "gross_win_rate_pct": 44.9,
+    "total_gross_pnl_inr": -148.0,
+    "total_friction_inr": 522.28,
+    "total_net_pnl_inr": -670.28,
+    "daily": [
+      {
+        "day": "2026-12-14",
+        "trades": 0,
+        "gross_wins": 0,
+        "gross_pnl_inr": 0
+      },
+      {
+        "day": "2026-12-15",
+        "trades": 1,
+        "gross_wins": 0,
+        "gross_pnl_inr": -9.0
+      },
+      {
+        "day": "2026-12-16",
+        "trades": 0,
+        "gross_wins": 0,
+        "gross_pnl_inr": 0
+      },
+      {
+        "day": "2026-12-18",
+        "trades": 11,
+        "gross_wins": 6,
+        "gross_pnl_inr": 14.45
+      },
+      {
+        "day": "2026-12-21",
+        "trades": 18,
+        "gross_wins": 9,
+        "gross_pnl_inr": -84.05
+      },
+      {
+        "day": "2026-12-22",
+        "trades": 16,
+        "gross_wins": 6,
+        "gross_pnl_inr": -48.8
+      },
+      {
+        "day": "2026-12-23",
+        "trades": 3,
+        "gross_wins": 1,
+        "gross_pnl_inr": -20.6
+      }
+    ]
+  },
+  "wf_gross_thr50": {
+    "label": "wf_gross_thr50",
+    "threshold": 0.5,
+    "total_trades": 40,
+    "total_gross_wins": 19,
+    "gross_win_rate_pct": 47.5,
+    "total_gross_pnl_inr": 25.5,
+    "total_friction_inr": 357.83,
+    "total_net_pnl_inr": -332.33,
+    "oos_samples": 147,
+    "oos_frozen_brier": 0.2461,
+    "oos_wf_brier": 0.2587,
+    "oos_frozen_auc": 0.4561,
+    "oos_wf_auc": 0.5369,
+    "daily": [
+      {
+        "day": "2026-12-14",
+        "prior_train_days": 0,
+        "prior_train_samples": 0,
+        "wf_model_active": false,
+        "trades": 0,
+        "gross_wins": 0,
+        "gross_pnl_inr": 0,
+        "friction_inr": 0,
+        "net_pnl_inr": 0
+      },
+      {
+        "day": "2026-12-15",
+        "prior_train_days": 0,
+        "prior_train_samples": 0,
+        "wf_model_active": false,
+        "trades": 3,
+        "gross_wins": 0,
+        "gross_pnl_inr": -41.85,
+        "friction_inr": 20.72,
+        "net_pnl_inr": -62.57
+      },
+      {
+        "day": "2026-12-16",
+        "prior_train_days": 1,
+        "prior_train_samples": 3,
+        "wf_model_active": false,
+        "trades": 0,
+        "gross_wins": 0,
+        "gross_pnl_inr": 0,
+        "friction_inr": 0,
+        "net_pnl_inr": 0
+      },
+      {
+        "day": "2026-12-18",
+        "prior_train_days": 2,
+        "prior_train_samples": 4,
+        "wf_model_active": false,
+        "trades": 12,
+        "gross_wins": 7,
+        "gross_pnl_inr": 51.75,
+        "friction_inr": 115.22,
+        "net_pnl_inr": -63.47
+      },
+      {
+        "day": "2026-12-21",
+        "prior_train_days": 3,
+        "prior_train_samples": 54,
+        "wf_model_active": true,
+        "trades": 8,
+        "gross_wins": 6,
+        "gross_pnl_inr": 82.4,
+        "friction_inr": 59.21,
+        "net_pnl_inr": 23.19
+      },
+      {
+        "day": "2026-12-22",
+        "prior_train_days": 4,
+        "prior_train_samples": 130,
+        "wf_model_active": true,
+        "trades": 13,
+        "gross_wins": 4,
+        "gross_pnl_inr": -51.0,
+        "friction_inr": 134.82,
+        "net_pnl_inr": -185.82
+      },
+      {
+        "day": "2026-12-23",
+        "prior_train_days": 5,
+        "prior_train_samples": 180,
+        "wf_model_active": true,
+        "trades": 4,
+        "gross_wins": 2,
+        "gross_pnl_inr": -15.8,
+        "friction_inr": 27.86,
+        "net_pnl_inr": -43.66
+      }
+    ]
+  },
+  "wf_gross_thr55": {
+    "label": "wf_gross_thr55",
+    "threshold": 0.55,
+    "total_trades": 39,
+    "total_gross_wins": 19,
+    "gross_win_rate_pct": 48.7,
+    "total_gross_pnl_inr": 44.25,
+    "total_friction_inr": 342.39,
+    "total_net_pnl_inr": -298.14,
+    "oos_samples": 147,
+    "oos_frozen_brier": 0.2461,
+    "oos_wf_brier": 0.2587,
+    "oos_frozen_auc": 0.4561,
+    "oos_wf_auc": 0.5369,
+    "daily": [
+      {
+        "day": "2026-12-14",
+        "prior_train_days": 0,
+        "prior_train_samples": 0,
+        "wf_model_active": false,
+        "trades": 0,
+        "gross_wins": 0,
+        "gross_pnl_inr": 0,
+        "friction_inr": 0,
+        "net_pnl_inr": 0
+      },
+      {
+        "day": "2026-12-15",
+        "prior_train_days": 0,
+        "prior_train_samples": 0,
+        "wf_model_active": false,
+        "trades": 3,
+        "gross_wins": 0,
+        "gross_pnl_inr": -41.85,
+        "friction_inr": 20.72,
+        "net_pnl_inr": -62.57
+      },
+      {
+        "day": "2026-12-16",
+        "prior_train_days": 1,
+        "prior_train_samples": 3,
+        "wf_model_active": false,
+        "trades": 0,
+        "gross_wins": 0,
+        "gross_pnl_inr": 0,
+        "friction_inr": 0,
+        "net_pnl_inr": 0
+      },
+      {
+        "day": "2026-12-18",
+        "prior_train_days": 2,
+        "prior_train_samples": 4,
+        "wf_model_active": false,
+        "trades": 12,
+        "gross_wins": 7,
+        "gross_pnl_inr": 51.75,
+        "friction_inr": 115.22,
+        "net_pnl_inr": -63.47
+      },
+      {
+        "day": "2026-12-21",
+        "prior_train_days": 3,
+        "prior_train_samples": 54,
+        "wf_model_active": true,
+        "trades": 8,
+        "gross_wins": 6,
+        "gross_pnl_inr": 82.4,
+        "friction_inr": 59.21,
+        "net_pnl_inr": 23.19
+      },
+      {
+        "day": "2026-12-22",
+        "prior_train_days": 4,
+        "prior_train_samples": 130,
+        "wf_model_active": true,
+        "trades": 12,
+        "gross_wins": 4,
+        "gross_pnl_inr": -32.25,
+        "friction_inr": 119.38,
+        "net_pnl_inr": -151.63
+      },
+      {
+        "day": "2026-12-23",
+        "prior_train_days": 5,
+        "prior_train_samples": 180,
+        "wf_model_active": true,
+        "trades": 4,
+        "gross_wins": 2,
+        "gross_pnl_inr": -15.8,
+        "friction_inr": 27.86,
+        "net_pnl_inr": -43.66
+      }
+    ]
+  }
+}

@@ -56,3 +56,14 @@ uv pip install --python .venv/bin/python -r requirements.txt
 # 4. Run the test suite
 .venv/bin/pytest -v
 ```
+
+---
+
+## Live Paper-Trading Shadow Multi-Agent Intelligence (v2)
+
+BharatAlpha includes a strictly **SHADOW / NON-EXECUTABLE** multi-agent analytical layer ([`trader/timing/shadow_ai_orchestrator.py`](trader/timing/shadow_ai_orchestrator.py)) that runs alongside the deterministic paper-trading runner (`TRADING_MODE=PAPER`, `LIVE_ORDERS_ENABLED=false`, `LIVE_TRADING_ENABLED=False`, `READ_ONLY_MODE=True`).
+
+- **Nine Active Shadow Components**: `CandleTimingAgent` (1m), `TechnicalAnalysisAgent` (5m), `MicrostructureAgent` (5m), independent `BullAgent` & `BearAgent` (5m, `RULE_BASED_ANALYTICAL`), `CentralDirectionalAgent.evaluate_intraday()` (5m), `CentralMarketCouncil` (5m), `ResearchCacheAgent` (scheduled, strict as-of-time causality rejecting future/conflicting timestamps), and instrumented `CausalSetupScorerModel` (advisory-only, reporting `INSUFFICIENT_HISTORY` for `<20` bars).
+- **Execution Isolation**: Runs in a bounded `ThreadPoolExecutor` (`1.5 s` timeout) after deterministic evaluation; exceptions/timeouts are logged to `ai_invocations.jsonl` and `council_decisions.jsonl` and cannot alter entries, exits, sizing, risk limits, or the `15:15 IST` square-off watchdog.
+- **Council Voting Behavior**: `CentralMarketCouncil.evaluate_council()` requires `>= 2` net arguments (`nifty_trend`, `bank_nifty_trend`, `news_intel`) to leave `MarketPosture.NEUTRAL`. Static market-intel defaults (`india_vix`, `fii_dii_bias`) are explicitly tagged `STATIC_DEFAULT` in telemetry.
+- **Monitoring & Validation**: Monitor live via `scripts/soak_monitor_ui.py` (`http://127.0.0.1:8765`), `scripts/publish_soak_status.py` (30-min heartbeats to `telemetry/yoga7i-status`), and reproducible validation evidence under [`docs/validation/2026-12-14/`](docs/validation/2026-12-14/validation_report.md).
