@@ -1,30 +1,30 @@
 {
   "schema_version": "bharatalpha_post_session_learning_v1",
-  "generated_at_ist": "2026-12-28T15:31:53.023965+05:30",
+  "generated_at_ist": "2026-12-30T15:31:15.618188+05:30",
   "trading_mode": "PAPER",
   "live_orders_enabled": false,
-  "sessions_scanned": 12,
-  "total_live_paper_trades": 21,
-  "ledger_newly_recorded_predictions": 0,
-  "ledger_newly_recorded_outcomes": 0,
+  "sessions_scanned": 13,
+  "total_live_paper_trades": 23,
+  "ledger_newly_recorded_predictions": 2,
+  "ledger_newly_recorded_outcomes": 2,
   "ledger_duplicate_predictions_skipped": 21,
   "ledger_duplicate_outcomes_skipped": 21,
   "overall": {
-    "trades": 21,
+    "trades": 23,
     "wins": 2,
-    "win_rate_pct": 9.52,
-    "net_pnl_inr": -318.09,
-    "avg_pnl_inr": -15.15,
-    "profit_factor": 0.021
+    "win_rate_pct": 8.7,
+    "net_pnl_inr": -385.67,
+    "avg_pnl_inr": -16.77,
+    "profit_factor": 0.018
   },
   "by_side": {
     "LONG": {
-      "trades": 17,
+      "trades": 19,
       "wins": 2,
-      "win_rate_pct": 11.76,
-      "net_pnl_inr": -221.02,
-      "avg_pnl_inr": -13.0,
-      "profit_factor": 0.031
+      "win_rate_pct": 10.53,
+      "net_pnl_inr": -288.6,
+      "avg_pnl_inr": -15.19,
+      "profit_factor": 0.024
     },
     "SHORT": {
       "trades": 4,
@@ -53,11 +53,11 @@
       "profit_factor": 0.0
     },
     "RELIANCE": {
-      "trades": 4,
+      "trades": 6,
       "wins": 0,
       "win_rate_pct": 0.0,
-      "net_pnl_inr": -46.99,
-      "avg_pnl_inr": -11.75,
+      "net_pnl_inr": -114.57,
+      "avg_pnl_inr": -19.09,
       "profit_factor": 0.0
     },
     "TATAELXSI": {
@@ -79,11 +79,11 @@
   },
   "by_exit_reason": {
     "STOP_LOSS_HIT": {
-      "trades": 6,
+      "trades": 8,
       "wins": 0,
       "win_rate_pct": 0.0,
-      "net_pnl_inr": -166.9,
-      "avg_pnl_inr": -27.82,
+      "net_pnl_inr": -234.48,
+      "avg_pnl_inr": -29.31,
       "profit_factor": 0.0
     },
     "TRAILING_STOP_HIT": {
@@ -97,23 +97,23 @@
   },
   "by_daily_ai_alignment": {
     "NO_DAILY_AI_BIAS": {
-      "trades": 21,
+      "trades": 23,
       "wins": 2,
-      "win_rate_pct": 9.52,
-      "net_pnl_inr": -318.09,
-      "avg_pnl_inr": -15.15,
-      "profit_factor": 0.021
+      "win_rate_pct": 8.7,
+      "net_pnl_inr": -385.67,
+      "avg_pnl_inr": -16.77,
+      "profit_factor": 0.018
     }
   },
   "ml_scorer_live_calibration": {
-    "scored_trades": 10,
+    "scored_trades": 12,
     "recalibration_threshold_trades": 25,
     "ready_for_walkforward_recalibration": false,
-    "avg_predicted_win_prob": 0.2409,
-    "actual_win_rate": 0.2,
-    "brier_score": 0.15817
+    "avg_predicted_win_prob": 0.2428,
+    "actual_win_rate": 0.1667,
+    "brier_score": 0.14256
   },
   "recommendations": [
-    "Accumulated 10/25 ML-scored live trades. Hold existing model weights fixed until 25+ live settled trades are collected to avoid overfitting."
+    "Accumulated 12/25 ML-scored live trades. Hold existing model weights fixed until 25+ live settled trades are collected to avoid overfitting."
   ]
 }
